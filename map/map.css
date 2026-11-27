@@ -1,0 +1,56 @@
+/* Карта GTA 5 (map/map.js) — стилі рушія, контурів і панелі малювання.
+   Кольори беруться зі змінних сайту, якщо вони є, інакше — значення за замовчуванням. */
+.map{--line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14); --muted:rgba(242,242,245,.62); --dim:rgba(242,242,245,.4); --red:#e0182d; --red2:#ff3347; --gold:#f5b942; --r:12px; color:#f2f2f5}
+.map.dragging{cursor:grabbing}
+.map.editing{cursor:crosshair}
+.map__stage{position:absolute; left:0; top:0; transform-origin:0 0}
+.map__bg{display:block; width:100%; height:100%}
+.map__spot{position:absolute; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer}
+.map__dot{border-radius:50%; background:rgba(76,141,255,.22); border:2px solid rgba(76,141,255,.8); box-shadow:0 0 0 6px rgba(76,141,255,.08)}
+.map__spot.salt .map__dot{background:rgba(76,141,255,.22); border-color:#4c8dff}
+.map__spot.fresh .map__dot{background:rgba(47,191,113,.2); border-color:#2fbf71; box-shadow:0 0 0 6px rgba(47,191,113,.08)}
+.map__spot.sel .map__dot{border-color:var(--red2); background:rgba(224,24,45,.25); box-shadow:0 0 0 8px rgba(224,24,45,.15)}
+.map__label{font-size:11px; padding:2px 7px; border-radius:6px; background:rgba(8,8,11,.85); border:1px solid var(--line2); white-space:nowrap}
+.map__label b{color:var(--gold); font-weight:600}
+.map__tools{position:absolute; right:10px; top:10px; display:flex; flex-direction:column; gap:6px; z-index:3}
+.map__tools button{width:32px; height:32px; border-radius:8px; border:1px solid var(--line2); background:rgba(8,8,11,.85); cursor:pointer}
+.map__filters{position:absolute; left:10px; top:10px; z-index:3; display:flex; gap:6px; flex-wrap:wrap}
+.map__coords{position:absolute; left:10px; bottom:10px; z-index:3; font-size:11px; padding:4px 8px; border-radius:6px; background:rgba(8,8,11,.85); color:var(--muted)}
+.map__tiles{position:absolute; inset:0}
+.map__tile{position:absolute; max-width:none; image-rendering:auto; pointer-events:none}
+.map__attr{position:absolute; right:10px; bottom:10px; z-index:3; font-size:10px; padding:2px 6px; border-radius:5px; background:rgba(8,8,11,.75); color:var(--dim)}
+.map__attr a{color:var(--muted)}
+.map__shapes{position:absolute; left:0; top:0; overflow:visible; pointer-events:none}
+.map__shape{pointer-events:visiblePainted; cursor:pointer; stroke-width:calc(2px * var(--k,1)); stroke-linejoin:round;
+  transition:fill .2s, stroke .2s, opacity .25s, filter .2s}
+.map__shape.fresh{fill:rgba(47,191,113,.16); stroke:#3ddc8a; filter:drop-shadow(0 0 calc(4px * var(--k,1)) rgba(61,220,138,.55))}
+.map__shape.salt{fill:rgba(76,141,255,.16); stroke:#6aa5ff; filter:drop-shadow(0 0 calc(4px * var(--k,1)) rgba(106,165,255,.55))}
+.map__shape:hover{fill-opacity:1; stroke-width:calc(3px * var(--k,1))}
+.map__shape.fresh:hover{fill:rgba(47,191,113,.28)}
+.map__shape.salt:hover{fill:rgba(76,141,255,.28)}
+.map__shape.sel{stroke:#fff; stroke-width:calc(2.5px * var(--k,1)); stroke-dasharray:calc(10px * var(--k,1)) calc(6px * var(--k,1)); animation:shapeDash 1.6s linear infinite}
+.map__shape.fresh.sel{fill:rgba(47,191,113,.26); filter:drop-shadow(0 0 calc(10px * var(--k,1)) rgba(61,220,138,.9))}
+.map__shape.salt.sel{fill:rgba(76,141,255,.26); filter:drop-shadow(0 0 calc(10px * var(--k,1)) rgba(106,165,255,.9))}
+.map__shape.dim{opacity:.35}
+.map__shape.edit{stroke:#ffd166; fill:rgba(255,209,102,.16); stroke-width:calc(2.5px * var(--k,1)); filter:drop-shadow(0 0 calc(6px * var(--k,1)) rgba(255,209,102,.7)); pointer-events:none}
+.map__stroke{fill:none; stroke:#ffd166; stroke-width:calc(3px * var(--k,1)); stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 0 calc(4px * var(--k,1)) rgba(255,209,102,.8))}
+@keyframes shapeDash{to{stroke-dashoffset:calc(-32px * var(--k,1))}}
+.map__spot.dim{opacity:.35}
+.map__spot.shaped{pointer-events:none}
+.map__spot.shaped .map__label{pointer-events:auto; background:rgba(8,8,11,.72); backdrop-filter:blur(3px); font-weight:600; letter-spacing:.01em}
+.map__spot.sel .map__label{background:var(--red); border-color:var(--red2); color:#fff}
+.map__handles{position:absolute; inset:0; pointer-events:none}
+.map__h{position:absolute; width:14px; height:14px; border-radius:50%; background:#ffd166; border:2px solid #1a1406; box-shadow:0 0 0 3px rgba(255,209,102,.25); pointer-events:auto; cursor:grab; z-index:2}
+.map__h:hover{background:#fff}
+.map__h.mid{width:10px; height:10px; background:rgba(255,209,102,.35); border:1px dashed #ffd166; box-shadow:none; cursor:copy}
+.map__drawbar{position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:4; display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:center;
+  padding:8px 12px; border-radius:12px; background:rgba(8,8,11,.9); border:1px solid rgba(255,209,102,.4); box-shadow:0 10px 30px rgba(0,0,0,.5); max-width:calc(100% - 24px)}
+.map__drawbar .hint{font-size:12px; color:var(--muted)}
+.map__drawbar .seg button[disabled]{opacity:.4; cursor:not-allowed}
+.map{position:relative; overflow:hidden; border-radius:var(--r); border:1px solid var(--line); background:#0c1117; cursor:grab; user-select:none; touch-action:none}
+.map:has(.map__h){cursor:crosshair}
+.map__drawbar .seg{display:inline-flex; background:rgba(14,14,19,.9); border:1px solid var(--line); border-radius:9px; padding:3px}
+.map__drawbar .seg button{border:0; background:none; padding:6px 11px; border-radius:7px; cursor:pointer; color:var(--muted); font:inherit}
+.map__drawbar .seg button.on{background:#18181f; color:#fff; box-shadow:inset 0 0 0 1px var(--line2)}
+.map__drawbar .dim{font-size:12px; color:var(--dim)}
+.map__tools button{color:#f2f2f5; font-size:16px}

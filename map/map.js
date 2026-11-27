@@ -3,8 +3,12 @@
 // Координати точок у базі — «канонічні» % (від квадрата карти «Дороги»). Зв'язок з грою задає
 // settings.mapCalib (дві опорні точки). Кожен стиль карти має свою лінійну формулу «ігрові X/Y → % сцени»,
 // тож точки однаково стоять на будь-якому стилі.
-import { getDb, pref } from "./store.js";
-import { esc } from "./ui.js";
+// Рушій не залежить від конкретного сайту: дані (налаштування, точки) і особисті налаштування передаються через configureMap().
+let ctx = { getDb: () => ({ settings: {}, spots: [] }), pref: (k, d) => d };
+export function configureMap(c) { ctx = { ...ctx, ...c }; }
+const getDb = () => ctx.getDb();
+const pref = (k, d) => ctx.pref(k, d);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const W = 1000, H = 1000; // логічний розмір сцени (квадрат), позиції в % від нього
 
@@ -16,7 +20,7 @@ export const MAP_STYLES = {
     name: "Темна",
     // Мінікарта GTA 5, відрендерена з файлів гри: векторні дороги/будівлі/береги (levels/gta5/minimap.rpf)
     // поверх морської текстури з глибинами (scaleform_generic.rpf/minimap_sea_*). Рівні 0–6, 2049 тайлів.
-    url: "./img/map/gta/{z}_{x}_{y}.jpg", minZ: 2, maxZ: 6, ext: 12288,
+    url: "/map/tiles/gta/{z}_{x}_{y}.jpg", minZ: 2, maxZ: 6, ext: 12288,
     px: { w: 8192, h: 12288 },                   // розмір карти в пікселях рівня 6 (0,90538 px на метр)
     bg: "#384951",
     content: { w: 8192 / 12288, h: 1 },
@@ -26,7 +30,7 @@ export const MAP_STYLES = {
   },
   road: {
     name: "Дороги",
-    url: "./img/map/road/{z}-{x}_{y}.png", minZ: 2, maxZ: 6, ext: 5500,
+    url: "/map/tiles/road/{z}-{x}_{y}.png", minZ: 2, maxZ: 6, ext: 5500,
     px: { w: 5500, h: 5500 },
     bg: "#1862ad",
     content: { w: 1, h: 1 },

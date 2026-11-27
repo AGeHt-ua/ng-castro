@@ -151,7 +151,6 @@ function reportForm(c, lead) {
         ${r.minMembers ? `<li>Від ${r.minMembers} учасників · внесок ${money(r.fee)}</li>` : ""}${r.xp ? `<li>Досвід сімʼї: <b>+${fmt(r.xp)}</b></li>` : ""}
         ${r.materials ? `<li>Матеріали: <b>${esc(r.materials)}</b></li>` : ""}</ul></div>
     </div>
-    ${c.job === "fish" ? `<a class="ct-job" href="/fish/">🎣 Помічник «Рибалка» — де зараз клює</a>` : ""}
 
     <form class="ct-block ct-report" data-report-form>
       <h4>Звіт про виконання</h4>
@@ -223,14 +222,13 @@ function editor(c) {
       <label>Порядок у списку<input name="sort" type="number" value="${c?.sort ?? 100}"></label>
     </div>
     <label>Матеріали<input name="materials" value="${esc(r.materials || "")}"></label>
-    <label class="ct-check"><input type="checkbox" name="fish" ${c?.job === "fish" ? "checked" : ""}> Повʼязаний з рибалкою (показати посилання на помічник)</label>
     <div class="ct-actions ct-actions--end"><button type="button" class="ct-btn ct-btn--ghost" data-close>Скасувати</button><button class="ct-btn">Зберегти</button></div>
   </form>`;
   m.addEventListener("click", (e) => { if (e.target === m || e.target.closest("[data-close]")) m.remove(); });
   m.querySelector("form").onsubmit = (e) => {
     e.preventDefault(); const f = e.target;
     const goals = [0, 1, 2].map((i) => ({ name: f[`g${i}name`].value.trim(), target: +f[`g${i}target`].value, unitPrice: +f[`g${i}price`].value || undefined })).filter((x) => x.name && x.target > 0);
-    const contract = { id: c?.id, title: f.title.value, issuer: f.issuer.value, dialog: f.dialog.value, sort: +f.sort.value, job: f.fish.checked ? "fish" : "", goals,
+    const contract = { id: c?.id, title: f.title.value, issuer: f.issuer.value, dialog: f.dialog.value, sort: +f.sort.value, job: c?.job || "", goals,
       reward: { money: +f.money.value || 0, rep: +f.rep.value || 0, xp: +f.xp.value || 0, minMembers: +f.minMembers.value || 0, fee: +f.fee.value || 0, materials: f.materials.value } };
     act(async () => { const d = await call("POST", "/contracts/upsert", { contract }); sel = d.contract.id; m.remove(); }, "Контракт збережено");
   };
