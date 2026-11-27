@@ -212,29 +212,42 @@
       : `<p>Ціль збору ще не встановлено.</p>`}`;
 
     $("cbLeadTab").hidden = !data.leadership;
-    $("leadership").hidden = !data.leadership;
     $("cbUpdated").textContent = `Дані з бота CASTRO NG • оновлено ${new Date().toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}`;
 
     gate.hidden = true;
     app.hidden = false;
+    showTab(location.hash.slice(1), false);
     requestAnimationFrame(() => {
       document.querySelectorAll("#cbApp [data-count]").forEach(countUp);
       setTimeout(() => document.querySelectorAll("#cbApp .cb-bar__fill").forEach((el) => { el.style.width = `${el.dataset.w}%`; }), 250);
     });
   };
 
-  // ---------- Активна вкладка під час прокрутки ----------
+  // ---------- Вкладки: кожен розділ — окрема панель ----------
+  let showTab = () => {};
   const initTabs = () => {
     const links = Array.from(document.querySelectorAll(".cb-tabs a"));
-    const byId = new Map(links.map((a) => [a.dataset.section, a]));
-    if (!("IntersectionObserver" in window)) return;
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((e) => {
-        if (!e.isIntersecting) return;
-        links.forEach((a) => a.classList.toggle("is-active", a === byId.get(e.target.id)));
-      });
-    }, { rootMargin: "-45% 0px -50% 0px" });
-    byId.forEach((_, id) => { const el = document.getElementById(id); if (el) io.observe(el); });
+    const panels = Array.from(document.querySelectorAll(".cb-panel[data-panel]"));
+    const nav = document.querySelector(".cb-tabs");
+    showTab = (id, scroll) => {
+      let link = links.find((a) => a.dataset.section === id && !a.hidden);
+      if (!link) link = links[0];                       // невідома чи недоступна вкладка → «Огляд»
+      const key = link.dataset.section;
+      links.forEach((a) => { const on = a === link; a.classList.toggle("is-active", on); a.setAttribute("aria-selected", String(on)); });
+      panels.forEach((p) => { p.hidden = p.dataset.panel !== key; });
+      if (scroll && nav) {
+        const y = nav.getBoundingClientRect().top + window.scrollY - 72;
+        if (window.scrollY > y) window.scrollTo({ top: y, behavior: "smooth" });
+      }
+    };
+    links.forEach((a) => a.addEventListener("click", (e) => {
+      e.preventDefault();
+      const id = a.dataset.section;
+      if (location.hash !== "#" + id) history.pushState(null, "", "#" + id);
+      showTab(id, true);
+    }));
+    window.addEventListener("popstate", () => showTab(location.hash.slice(1), true));
+    window.addEventListener("hashchange", () => showTab(location.hash.slice(1), true));
   };
 
   // ---------- Завантаження ----------

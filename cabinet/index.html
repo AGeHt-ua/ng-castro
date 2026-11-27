@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/auth.css?v=20260926b">
   <link rel="stylesheet" href="/profile.css?v=20261116">
   <link rel="stylesheet" href="/castro.css?v=20260926h">
-  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261117">
+  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261127">
   <link rel="stylesheet" href="/page-transition.css?v=20260926">
   <link rel="stylesheet" href="/cursor.css?v=20260926">
   <link rel="stylesheet" href="/screen-scale.css?v=20260926">
@@ -99,51 +99,84 @@
       </div>
     </header>
 
-    <nav class="cb-tabs" aria-label="Розділи кабінету">
-      <a href="#overview" class="is-active" data-section="overview">Огляд</a>
-      <a href="#dossier" data-section="dossier">Досьє</a>
-      <a href="#family" data-section="family">Сімʼя</a>
-      <a href="#games" data-section="games">Ігри</a>
-      <a href="#roadmap" data-section="roadmap">Контракти й звіти</a>
-      <a href="#leadership" data-section="leadership" id="cbLeadTab" hidden>Керівництво</a>
+    <nav class="cb-tabs" aria-label="Розділи кабінету" role="tablist">
+      <a href="#overview" class="is-active" data-section="overview" role="tab">Огляд</a>
+      <a href="#dossier" data-section="dossier" role="tab">Досьє</a>
+      <a href="#family" data-section="family" role="tab">Сімʼя</a>
+      <a href="#jobs" data-section="jobs" role="tab">Роботи</a>
+      <a href="#games" data-section="games" role="tab">Ігри</a>
+      <a href="#roadmap" data-section="roadmap" role="tab">Контракти й звіти</a>
+      <a href="#leadership" data-section="leadership" id="cbLeadTab" role="tab" hidden>Керівництво</a>
     </nav>
 
-    <section class="cb-stats" id="overview" aria-label="Показники"></section>
-
-    <div class="cb-grid">
-      <article class="cb-card cb-card--dossier" id="dossier">
-        <header class="cb-card__head"><span class="cb-card__icon">🪪</span><h2>Досьє</h2><span class="cb-card__tag" id="cbCardNo"></span></header>
-        <dl class="cb-dl" id="cbDossier"></dl>
-        <div class="cb-history" id="cbHistory"></div>
-      </article>
-
-      <article class="cb-card cb-card--top">
+    <!-- Кожна вкладка — окрема панель; показується лише активна (cabinet.js → initTabs) -->
+    <div class="cb-panel" data-panel="overview" role="tabpanel">
+      <section class="cb-stats" id="overview" aria-label="Показники"></section>
+      <div class="cb-grid cb-grid--overview">
+        <article class="cb-card cb-card--top">
         <header class="cb-card__head"><span class="cb-card__icon">🔥</span><h2>ТОП Е-балів</h2></header>
         <ol class="cb-top" id="cbTop"></ol>
-      </article>
-
-      <article class="cb-card cb-card--invite">
+        </article>
+        <article class="cb-card cb-card--invite">
         <header class="cb-card__head"><span class="cb-card__icon">🤝</span><h2>Запрошення</h2></header>
         <div class="cb-invitedby" id="cbInvitedBy"></div>
         <div class="cb-sub">Кого привів ти</div>
         <div class="cb-people" id="cbInvited"></div>
         <p class="cb-note">Скоро за кожного запрошеного учасника нараховуватимуться бали.</p>
-      </article>
+        </article>
+      </div>
+    </div>
 
-      <article class="cb-card cb-card--roles">
+    <div class="cb-panel" data-panel="dossier" role="tabpanel" hidden>
+      <div class="cb-grid cb-grid--dossier">
+        <article class="cb-card cb-card--dossier" id="dossier">
+        <header class="cb-card__head"><span class="cb-card__icon">🪪</span><h2>Досьє</h2><span class="cb-card__tag" id="cbCardNo"></span></header>
+        <dl class="cb-dl" id="cbDossier"></dl>
+        <div class="cb-history" id="cbHistory"></div>
+        </article>
+        <article class="cb-card cb-card--roles">
         <header class="cb-card__head"><span class="cb-card__icon">🎖️</span><h2>Ролі в Discord</h2></header>
         <div class="cb-roles" id="cbRoles"></div>
-      </article>
+        </article>
+      </div>
+    </div>
 
-      <article class="cb-card cb-card--family" id="family">
+    <div class="cb-panel" data-panel="family" role="tabpanel" hidden>
+      <div class="cb-grid">
+        <article class="cb-card cb-card--family" id="family">
         <header class="cb-card__head"><span class="cb-card__icon">🏛️</span><h2>Сімʼя зараз</h2></header>
         <div class="cb-family__count"><b id="cbFamilyCount" data-count="0">0</b><span>учасників з роллю</span></div>
         <div class="cb-bars" id="cbDepts"></div>
         <div class="cb-fund" id="cbFund"></div>
-      </article>
+        </article>
+      </div>
     </div>
 
-    <section class="cb-games" id="games">
+    <section class="cb-panel cb-jobs" data-panel="jobs" id="jobs" role="tabpanel" hidden>
+      <header class="cb-section-head">
+        <span class="cb-eyebrow">Заробіток на сервері</span>
+        <h2>Роботи</h2>
+        <p>Помічники для робіт на NG: де заробити більше, що взяти з собою, облік і рейтинг усієї сімʼї.</p>
+      </header>
+      <div class="cb-jobs__grid">
+        <a class="cb-job" href="/fish/">
+          <span class="cb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="cb-job__icon" aria-hidden="true">🎣</span>
+          <span class="cb-job__tag">Доступно</span>
+          <span class="cb-job__title">Рибалка</span>
+          <span class="cb-job__text">Де зараз клює для твого рівня, карта GTA 5 з точками лову, снасті й наживка, облік улову, рейтинг сімʼї та турніри.</span>
+          <span class="cb-job__btn">Відкрити →</span>
+        </a>
+        <article class="cb-job cb-job--soon">
+          <span class="cb-job__icon" aria-hidden="true">🧰</span>
+          <span class="cb-job__tag">Скоро</span>
+          <span class="cb-job__title">Нові роботи</span>
+          <span class="cb-job__text">Наступні помічники зʼявляться тут. Напиши керівництву, яку роботу додати першою.</span>
+        </article>
+      </div>
+    </section>
+
+    <section class="cb-panel cb-games" data-panel="games" id="games" role="tabpanel" hidden>
       <header class="cb-section-head">
         <span class="cb-eyebrow">Ігри сімʼї</span>
         <h2>Ігри</h2>
@@ -162,7 +195,7 @@
       </a>
     </section>
 
-    <section class="cb-roadmap" id="roadmap">
+    <section class="cb-panel cb-roadmap" data-panel="roadmap" id="roadmap" role="tabpanel" hidden>
       <header class="cb-section-head">
         <span class="cb-eyebrow">Система звітності</span>
         <h2>Контракти, звіти, активність</h2>
@@ -176,7 +209,7 @@
       </div>
     </section>
 
-    <section class="cb-roadmap cb-roadmap--lead" id="leadership" hidden>
+    <section class="cb-panel cb-roadmap cb-roadmap--lead" data-panel="leadership" id="leadership" role="tabpanel" hidden>
       <header class="cb-section-head">
         <span class="cb-eyebrow">Тільки для керівництва</span>
         <h2>Панель керівництва</h2>
@@ -203,7 +236,7 @@
 <script src="/auth.js?v=20260926" defer></script>
 <script src="/profile.js?v=20261116" defer></script>
 <script src="/castro.js?v=20260926f"></script>
-<script src="/cabinet/cabinet.js?v=20261116"></script>
+<script src="/cabinet/cabinet.js?v=20261127"></script>
 <script src="/cursor.js?v=20260926"></script>
 </body>
 </html>
