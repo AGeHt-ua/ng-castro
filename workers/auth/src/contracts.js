@@ -1,56 +1,42 @@
-// Контракти сімʼї — маршрути /contracts/* і сховище на D1 (таблиці ct_* з migrations/0004_contracts.sql).
+// Звітність по контрактах — маршрути /contracts/* і сховище на D1 (таблиці ct_* з migrations/0004_contracts.sql).
+// Звіти лежать у ct_contribs (run_id = id контракту, user_id = автор, data = учасники/скріншоти/статус).
 // Права й перевірка даних — у спільному ядрі cabinet/contracts-core.js (той самий код, що й у демо кабінету).
 import { createContractsApi } from "../../../cabinet/contracts-core.js";
 
 const parse = (t, d) => { try { return JSON.parse(t); } catch { return d; } };
 const ACCESS_TTL_MS = 10 * 60 * 1000;
 const ACCESS_STALE_MS = 24 * 60 * 60 * 1000;
+const MEMBERS_TTL_MS = 10 * 60 * 1000;
 
 export function d1ContractsStore(db) {
   const all = async (sql, ...a) => (await db.prepare(sql).bind(...a).all()).results || [];
   const first = (sql, ...a) => db.prepare(sql).bind(...a).first();
   const run = (sql, ...a) => db.prepare(sql).bind(...a).run();
-  const rowRun = (r) => ({ ...parse(r.data, {}), id: r.id, contractId: r.contract_id, status: r.status, startedAt: r.started_at });
-  const rowContrib = (r) => ({ ...parse(r.data, {}), id: r.id, runId: r.run_id, userId: r.user_id, userName: r.user_name, goal: r.goal, amount: r.amount, ts: r.ts });
+  const rowReport = (r) => ({ ...parse(r.data, {}), id: r.id, contractId: r.run_id, userId: r.user_id, userName: r.user_name, ts: r.ts });
 
   return {
     async listContracts() { return (await all("SELECT id, data FROM ct_contracts")).map((r) => ({ ...parse(r.data, {}), id: r.id })); },
     async putContract(c) { const { id, ...d } = c; await run("INSERT INTO ct_contracts (id, data, sort) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, sort = excluded.sort", id, JSON.stringify(d), Number(c.sort) || 100); },
-    async delContract(id) { await run("DELETE FROM ct_contracts WHERE id = ?", id); await run("DELETE FROM ct_state WHERE contract_id = ?", id); },
+    async delContract(id) { await run("DELETE FROM ct_contracts WHERE id = ?", id); },
     async seeded() { return !!(await first("SELECT value FROM ct_meta WHERE key = 'seeded'")); },
     async markSeeded() { await run("INSERT INTO ct_meta (key, value) VALUES ('seeded', '1') ON CONFLICT(key) DO NOTHING"); },
 
-    async getStates() { const o = {}; for (const r of await all("SELECT contract_id, data FROM ct_state")) o[r.contract_id] = parse(r.data, {}); return o; },
-    async putState(id, st) { await run("INSERT INTO ct_state (contract_id, data) VALUES (?, ?) ON CONFLICT(contract_id) DO UPDATE SET data = excluded.data", id, JSON.stringify(st)); },
-
-    async getRun(id) { const r = await first("SELECT * FROM ct_runs WHERE id = ?", id); return r ? rowRun(r) : null; },
-    async putRun(r) {
-      const { id, contractId, status, startedAt, ...d } = r;
-      await run("INSERT INTO ct_runs (id, contract_id, status, started_at, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, data = excluded.data", id, contractId, status, startedAt, JSON.stringify(d));
+    async getReport(id) { const r = await first("SELECT * FROM ct_contribs WHERE id = ?", id); return r ? rowReport(r) : null; },
+    async putReport(r) {
+      const { id, contractId, userId, userName, ts, ...d } = r;
+      await run("INSERT INTO ct_contribs (id, run_id, user_id, user_name, goal, amount, ts, data) VALUES (?, ?, ?, ?, 0, 0, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data",
+        id, contractId, userId, userName, ts, JSON.stringify(d));
     },
-    async listRuns(status, limit) { return (await all("SELECT * FROM ct_runs WHERE status = ? ORDER BY started_at DESC LIMIT ?", status, limit || 50)).map(rowRun); },
-
-    async listContribs(runIds) {
-      if (!runIds.length) return [];
-      const q = runIds.map(() => "?").join(",");
-      return (await all(`SELECT * FROM ct_contribs WHERE run_id IN (${q}) ORDER BY ts`, ...runIds)).map(rowContrib);
+    async delReport(id) { await run("DELETE FROM ct_contribs WHERE id = ?", id); },
+    async listReports({ status, userId, limit }) {
+      const n = limit || 50;
+      if (userId) {
+        // автор або учасник (id учасника лежить у data.participants[].id)
+        return (await all("SELECT * FROM ct_contribs WHERE user_id = ? OR data LIKE ? ORDER BY ts DESC LIMIT ?", userId, `%"id":"${userId}"%`, n)).map(rowReport);
+      }
+      if (status === "reviewed") return (await all("SELECT * FROM ct_contribs WHERE json_extract(data, '$.status') IN ('accepted', 'rejected') ORDER BY ts DESC LIMIT ?", n)).map(rowReport);
+      return (await all("SELECT * FROM ct_contribs WHERE json_extract(data, '$.status') = ? ORDER BY ts DESC LIMIT ?", status || "pending", n)).map(rowReport);
     },
-    async getContrib(id) { const r = await first("SELECT * FROM ct_contribs WHERE id = ?", id); return r ? rowContrib(r) : null; },
-    async putContrib(c) {
-      const { id, runId, userId, userName, goal, amount, ts, ...d } = c;
-      await run("INSERT INTO ct_contribs (id, run_id, user_id, user_name, goal, amount, ts, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET goal = excluded.goal, amount = excluded.amount, data = excluded.data",
-        id, runId, userId, userName, goal, amount, ts, JSON.stringify(d));
-    },
-    async listContribsByStatus(status, limit) {
-      return (await all("SELECT * FROM ct_contribs WHERE json_extract(data, '$.status') = ? ORDER BY ts DESC LIMIT ?", status, limit || 100)).map(rowContrib);
-    },
-    async listContribsByUser(userId, limit) {
-      return (await all("SELECT * FROM ct_contribs WHERE user_id = ? ORDER BY ts DESC LIMIT ?", userId, limit || 30)).map(rowContrib);
-    },
-    async delContrib(id) { await run("DELETE FROM ct_contribs WHERE id = ?", id); },
-
-    async getMeta() { const r = await first("SELECT value FROM ct_meta WHERE key = 'family'"); return parse(r?.value, {}); },
-    async putMeta(m) { await run("INSERT INTO ct_meta (key, value) VALUES ('family', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify(m)); },
   };
 }
 
@@ -86,24 +72,33 @@ async function serveShot(env, id) {
   return new Response(value, { headers: { "Content-Type": metadata?.type || "image/jpeg", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
 }
 
-const items = (r, c) => (Array.isArray(r.items) && r.items.length ? r.items : [{ goal: r.goal, amount: r.amount }])
-  .map((it) => ({ name: c?.goals?.[it.goal]?.name || `Ціль ${it.goal + 1}`, amount: it.amount }));
+// Список членів сімʼї для вибору учасників — з бота, кеш на 10 хв у памʼяті Worker-а.
+let membersCache = { at: 0, list: [] };
+async function listMembers(env, callCabinet) {
+  if (Date.now() - membersCache.at < MEMBERS_TTL_MS && membersCache.list.length) return membersCache.list;
+  const { status, data } = await callCabinet(env, "members", {});
+  if (status === 200 && data?.ok && Array.isArray(data.members)) {
+    membersCache = { at: Date.now(), list: data.members.map((m) => ({ id: String(m.id), name: String(m.name || m.id).slice(0, 60) })) };
+  }
+  return membersCache.list;
+}
 
 let cached = null;
 const apiFor = (env, callCabinet) => {
   if (!cached || cached.db !== env.GAME_DB) {
     cached = { db: env.GAME_DB, handle: createContractsApi(d1ContractsStore(env.GAME_DB), {
+      listMembers: () => listMembers(env, callCabinet),
       // новий звіт → бот пише в канал керівництва
       onReport: async (r, c) => {
         await callCabinet(env, "report_new", {
           report_id: r.id, user_id: r.userId, user_name: r.userName, contract: c.title, issuer: c.issuer,
-          items: items(r, c), comment: r.comment || "", shots: (r.shots || []).map(shotUrl), review_url: `${SITE}/cabinet/#roadmap`,
+          participants: r.participants, comment: r.comment || "", shots: (r.shots || []).map(shotUrl), review_url: `${SITE}/cabinet/#roadmap`,
         });
       },
-      // перевірка → бот нараховує Е-бали й пише учаснику в ЛС
+      // перевірка → бот нараховує Е-бали кожному учаснику й пише в ЛС
       onReview: async ({ report, contract, status, points, reason, reviewer }) => {
         const { status: code, data } = await callCabinet(env, "report_review", {
-          report_id: report.id, user_id: report.userId, contract: contract?.title || report.contractId, items: items(report, contract),
+          report_id: report.id, user_id: report.userId, contract: contract?.title || report.contractId, participants: report.participants,
           status, points, reason, reviewer_id: reviewer.id, reviewer_name: reviewer.name,
         });
         if (code !== 200 || !data?.ok) throw new Error(data?.error || "bot_error");

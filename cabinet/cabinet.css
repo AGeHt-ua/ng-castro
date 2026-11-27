@@ -498,3 +498,28 @@ a.cb-job:hover .cb-job__btn{ background:var(--c-red); color:#fff; }
   .ct-shots img{ width:calc(50vw - 40px); }
   .ct-queue{ grid-template-columns:1fr; }
 }
+
+/* ---------- Звіти: учасники ---------- */
+.ct-tabs2{ margin-bottom:2px; }
+.ct-tabs2 button{ padding:10px 16px; }
+.ct-info{ display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:18px; margin-top:20px; }
+.ct-info h4{ margin:0 0 10px; font:800 12px/1 var(--c-body); letter-spacing:.22em; text-transform:uppercase; }
+.ct-people{ display:flex; flex-direction:column; gap:10px; padding:14px; background:rgba(0,0,0,.25); border:1px solid var(--cb-line); }
+.ct-people__head{ display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:8px; }
+.ct-picked{ display:flex; flex-wrap:wrap; gap:6px; }
+.ct-chip.is-me{ border-color:rgba(224,24,45,.6); background:rgba(224,24,45,.14); color:#fff; }
+.ct-members{ display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:6px; max-height:220px; overflow:auto; }
+.ct-member{ display:flex!important; flex-direction:row!important; align-items:center; gap:8px; padding:8px 10px; background:var(--cb-card); border:1px solid var(--cb-line); color:var(--c-muted)!important; font-size:13px!important; cursor:pointer; user-select:none; }
+.ct-member:hover{ border-color:rgba(224,24,45,.45); }
+.ct-member.is-on{ border-color:var(--c-red); background:rgba(224,24,45,.14); color:#fff!important; }
+.ct-member input{ accent-color:var(--c-red); }
+.ct-rpeople{ margin-top:10px; display:flex; flex-direction:column; gap:6px; }
+.ct-rpeople small{ color:var(--c-dim); }
+.ct-rpeople small b{ color:#fff; }
+.ct-rpeople div{ display:flex; flex-wrap:wrap; gap:6px; }
+.ct-rcard header .ct-badge{ margin-right:4px; }
+.ct-rcard header b{ font-size:15px; }
+.ct-rcard--accepted{ border-left-color:#22c55e; }
+.ct-rcard--rejected{ border-left-color:var(--c-red); }
+.ct-reason{ margin:8px 0 0; color:#ffb3bb; font-size:13px; }
+.ct-rcard > small.ct-muted{ display:block; margin-top:8px; font-size:12px; }
