@@ -1,7 +1,7 @@
 import { getDb, upsert, remove, byId } from "../store.js";
 import { can } from "../auth.js";
-import { esc, money, waterChip, modal, formData, toast, $ } from "../ui.js";
-import { spotLogStats } from "../calc.js";
+import { esc, money, num, waterChip, modal, formData, toast, $, fmtDate } from "../ui.js";
+import { spotsSummary } from "../calc.js";
 import { calib, toWorld, fromWorld } from "../map.js";
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9а-яіїєґ]+/gi, "-").replace(/^-|-$/g, "").slice(0, 30) || null;
@@ -46,24 +46,57 @@ export function editSpot(spot, onSaved, onDeleted) {
   });
 }
 
+const PERIODS = [["day", "Сьогодні"], ["week", "Тиждень"], ["month", "Місяць"], ["all", "Усе"]];
+const SORTS = [["catch", "За уловом"], ["money", "За заробітком"], ["level", "За рівнем"]];
+
 export function render(root) {
+  let period = "all", sort = "catch";
   const draw = () => {
     const db = getDb();
-    const list = db.spots.slice().sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+    const sum = spotsSummary(period);
+    const empty = { records: 0, qty: 0, total: 0, perFish: 0, people: 0, last: 0, topFish: [] };
+    const rows = db.spots.map((s) => ({ s, st: sum.get(s.id) || empty }));
+    rows.sort((a, b) => sort === "level" ? a.s.level - b.s.level || a.s.name.localeCompare(b.s.name)
+      : sort === "money" ? b.st.total - a.st.total || a.s.level - b.s.level
+      : b.st.qty - a.st.qty || a.s.level - b.s.level);
+    const totQty = [...sum.values()].reduce((a, r) => a + r.qty, 0);
+    const totMoney = [...sum.values()].reduce((a, r) => a + r.total, 0);
+    const noSpot = sum.get("");
+    const active = rows.filter((r) => r.st.records).length;
     root.innerHTML = `<div class="wrap">
       <a class="crumb" href="#fish">Каталог</a>
       <div class="row"><h1 class="h1 sp">Місця лову</h1>${can("elder") ? `<button class="btn btn--red" id="add">+ Додати місце</button>` : ""}</div>
-      <p class="lead">Водойми й точки, склад улову та з якого рівня там є сенс ловити. Точки також можна ставити прямо на мапі.</p>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Місце</th><th>Вода</th><th>Рівень</th><th>Глибини</th><th>Що клює</th><th>Улов сім'ї</th><th></th></tr></thead><tbody>
-      ${list.map((s) => { const log = spotLogStats(s.id); return `<tr>
-        <td><b>${esc(s.name)}</b>${s.note ? `<div class="dim" style="font-size:12px">${esc(s.note)}</div>` : ""}</td>
-        <td>${waterChip(s.water)}</td><td>${s.level}+</td><td>${esc(s.depth || "—")}</td>
-        <td>${(s.fish || []).map((f) => { const x = byId("fish", f.id); return x ? `<span class="chip">${esc(x.icon || "")} ${esc(x.name)} ${f.share}%</span>` : ""; }).join(" ")}</td>
-        <td class="num">${log ? `${log.qty} шт · ${money(log.total)}` : `<span class="dim">—</span>`}</td>
-        <td style="white-space:nowrap"><a class="btn btn--sm" href="#map?spot=${s.id}">Мапа</a> ${can("elder") ? `<button class="btn btn--sm" data-edit="${s.id}">✏️</button>` : ""}</td></tr>`; }).join("")}
-      </tbody></table></div></div>`;
+      <p class="lead">Статистика водойм рахується із записів «Мого улову» всієї сім'ї: що реально ловиться, скільки заробляють і хто там рибалить. Натисніть на водойму — відкриється повна статистика.</p>
+      <div class="row" style="margin-bottom:12px">
+        <div class="seg" id="period">${PERIODS.map(([k, n]) => `<button data-p="${k}" class="${k === period ? "on" : ""}">${n}</button>`).join("")}</div>
+        <div class="seg" id="sort">${SORTS.map(([k, n]) => `<button data-s="${k}" class="${k === sort ? "on" : ""}">${n}</button>`).join("")}</div>
+      </div>
+      <div class="grid g4" style="margin-bottom:12px">
+        <div class="stat"><small>Зловлено риби</small><b>${num(totQty)} шт</b></div>
+        <div class="stat"><small>Заробили</small><b class="green">${money(totMoney)}</b></div>
+        <div class="stat"><small>Водойм з уловом</small><b>${active} з ${rows.length}</b></div>
+        <div class="stat"><small>Записів без місця</small><b>${noSpot ? num(noSpot.records) : 0}</b></div>
+      </div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Місце</th><th>Вода</th><th>Рівень</th><th>Що ловиться</th><th>Улов сім'ї</th><th>За рибу</th><th>Рибалок</th><th>Останній</th><th></th></tr></thead><tbody>
+      ${rows.map(({ s, st }) => `<tr class="click" data-go="${s.id}">
+        <td><a href="#spot?id=${s.id}"><b>${esc(s.name)}</b></a>${s.note ? `<div class="dim" style="font-size:12px">${esc(s.note)}</div>` : ""}</td>
+        <td>${waterChip(s.water)}</td><td>${s.level}+</td>
+        <td>${st.topFish.length
+          ? st.topFish.map((f) => { const x = byId("fish", f.id); return `<span class="chip">${esc(x?.icon || "")} ${esc(x?.name || f.id)} ${num(f.share)}%</span>`; }).join(" ")
+          : `<span class="dim" title="За каталогом — записів ще немає">${(s.fish || []).map((f) => byId("fish", f.id)?.name).filter(Boolean).slice(0, 3).map(esc).join(", ") || "—"}</span>`}</td>
+        <td class="num">${st.qty ? `<b>${num(st.qty)} шт</b><div class="green" style="font-size:12px">${money(st.total)}</div>` : `<span class="dim">—</span>`}</td>
+        <td class="num">${st.qty ? money(st.perFish) : `<span class="dim">—</span>`}</td>
+        <td class="num">${st.people || `<span class="dim">—</span>`}</td>
+        <td class="dim" style="white-space:nowrap;font-size:12px">${st.last ? fmtDate(st.last) : "—"}</td>
+        <td style="white-space:nowrap"><a class="btn btn--sm" href="#map?spot=${s.id}">Мапа</a> ${can("elder") ? `<button class="btn btn--sm" data-edit="${s.id}">✏️</button>` : ""}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${noSpot ? `<p class="note">ℹ️ ${num(noSpot.records)} записів (${num(noSpot.qty)} риб) без вказаного місця — вони не потрапляють у статистику водойм. Обирайте «Місце» під час запису улову.</p>` : ""}
+    </div>`;
+    $("#period", root).onclick = (e) => { const b = e.target.closest("[data-p]"); if (b) { period = b.dataset.p; draw(); } };
+    $("#sort", root).onclick = (e) => { const b = e.target.closest("[data-s]"); if (b) { sort = b.dataset.s; draw(); } };
     $("#add", root)?.addEventListener("click", () => editSpot({ water: "fresh", level: 1, x: 50, y: 50, r: 4, fish: [] }, draw));
-    root.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => editSpot(byId("spots", b.dataset.edit), draw, draw));
+    root.querySelectorAll("[data-edit]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); editSpot(byId("spots", b.dataset.edit), draw, draw); });
+    root.querySelectorAll("tr[data-go]").forEach((tr) => tr.onclick = (e) => { if (!e.target.closest("a,button")) location.hash = "#spot?id=" + tr.dataset.go; });
   };
   draw();
 }

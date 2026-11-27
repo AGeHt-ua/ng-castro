@@ -71,12 +71,12 @@ export function render(root, params) {
       <div class="big" style="margin-top:10px">${esc(s.name)}</div>
       <div class="row" style="margin:6px 0 14px">${waterChip(s.water)}<span class="chip">від ${s.level} рів.</span>${s.depth ? `<span class="chip">${esc(s.depth)}</span>` : ""}</div>
       ${r ? `<div class="grid g2"><div class="stat"><small>За годину</small><b class="green">~${money(r.perHour)}</b></div><div class="stat"><small>Наживка</small><b>${esc(r.bait?.name || "—")}</b></div><div class="stat"><small>Глибина</small><b>${num(r.dMin, 1)}–${num(r.dMax, 1)} м</b></div><div class="stat"><small>За клювання</small><b>~${money(r.perBite)}</b></div></div>` : ""}
-      <div class="h2" style="margin-top:16px">Склад улову</div>
+      <div class="h2" style="margin-top:16px">Склад улову${r?.mixSource === "log" ? ` <span class="chip">за записами</span>` : ""}</div>
       ${(s.fish || []).map((f) => { const fish = byId("fish", f.id); return fish ? `<div class="fishrow">${icon(fish)}<div class="sp"><b>${esc(fish.name)}</b><div class="dim" style="font-size:12px">${f.share}% · ${fish.level} рів.</div></div><b>${money(fish.price)}</b></div>` : ""; }).join("") || `<div class="dim">Склад ще не заповнено.</div>`}
       ${log ? `<p class="note">📒 Улов сім'ї тут: ${num(log.qty)} риб, ${money(log.total)}.</p>` : ""}
       ${s.note ? `<p class="note">ℹ️ ${esc(s.note)}</p>` : ""}
       <p class="note">Координати: ${coordText(s)}</p>
-      <div class="row" style="margin-top:12px"><a class="btn btn--red btn--sm" href="#log?spot=${s.id}">+ Записати улов</a>${can("elder") ? `<button class="btn btn--sm" id="editSpot">Редагувати</button>` : ""}</div>`;
+      <div class="row" style="margin-top:12px"><a class="btn btn--red btn--sm" href="#log?spot=${s.id}">+ Записати улов</a><a class="btn btn--sm" href="#spot?id=${s.id}">📊 Статистика</a>${can("elder") ? `<button class="btn btn--sm" id="editSpot">Редагувати</button>` : ""}</div>`;
     $("#back", el).onclick = () => { sel = null; map.redraw({ selected: null }); side(); };
     $("#editSpot", el)?.addEventListener("click", () => editSpot(s, () => { map.redraw(); side(); }, () => { sel = null; map.redraw({ selected: null }); side(); }));
   }

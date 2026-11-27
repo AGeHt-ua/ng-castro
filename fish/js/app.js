@@ -16,6 +16,7 @@ const ROUTES = [
   { id: "spots", title: "Місця лову", icon: "📍", group: "Каталог", load: () => import("./views/spots.js") },
   { id: "tour", title: "Турніри", icon: "🏁", group: "Каталог", load: () => import("./views/tour.js") },
   { id: "admin", title: "Адмінка", icon: "⚙️", need: "leader", load: () => import("./views/admin.js") },
+  { id: "spot", title: "Водойма", icon: "📍", hidden: true, load: () => import("./views/spot.js") },
   { id: "profile", title: "Мій профіль", icon: "👤", hidden: true, load: () => import("./views/profile.js") },
 ];
 

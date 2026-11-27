@@ -242,3 +242,10 @@ table.tbl{width:100%; border-collapse:collapse; min-width:760px}
 .map__tile{position:absolute; max-width:none; image-rendering:auto; pointer-events:none}
 .map__attr{position:absolute; right:10px; bottom:10px; z-index:3; font-size:10px; padding:2px 6px; border-radius:5px; background:rgba(8,8,11,.75); color:var(--dim)}
 .map__attr a{color:var(--muted)}
+
+/* статистика водойм */
+.tbl tr.click{cursor:pointer}
+.tbl tr.click:hover td{background:rgba(255,255,255,.03)}
+.share{position:relative; min-width:110px; height:20px; background:var(--bg2); border-radius:5px; overflow:hidden}
+.share i{position:absolute; inset:0 auto 0 0; background:linear-gradient(90deg,var(--red),var(--red2)); opacity:.55}
+.share span{position:relative; padding:0 8px; font-size:12px; line-height:20px}

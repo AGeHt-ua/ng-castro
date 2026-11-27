@@ -56,12 +56,13 @@ export function render(root) {
             <a class="btn btn--red" href="#builder?level=${level}">Зібрати снасть →</a>
             <a class="btn" href="#map?spot=${best.spot.id}">Показати на мапі</a>
             <a class="btn btn--ghost" href="#log?spot=${best.spot.id}">+ Записати улов</a>
+            <a class="btn btn--ghost" href="#spot?id=${best.spot.id}">📊 Статистика водойми</a>
           </div>
           ${best.spot.note ? `<p class="note">ℹ️ ${esc(best.spot.note)}</p>` : ""}
           ${best.fromLog ? `<p class="note">📒 Сім'я вже зловила тут ${num(best.fromLog.qty)} риб на ${money(best.fromLog.total)} (в середньому ${money(best.fromLog.perFish)} за рибу, ${best.fromLog.people} гравців).</p>` : ""}
         </div>
         <div class="card">
-          <div class="h2">Що клює</div>
+          <div class="h2">Що клює${best.mixSource === "log" ? ` <span class="chip" title="Частки взято з записів улову сім'ї">за записами</span>` : ""}</div>
           ${best.mix.map((r) => `<div class="fishrow">${icon(r.fish)}<div class="sp"><b>${esc(r.fish.name)}</b><div class="dim" style="font-size:12px">${num(r.p)}% клювань · ${r.fish.level} рів.</div></div><b class="num">${money(r.fish.price)}</b></div>`).join("")}
           <div class="h2" style="margin-top:16px">Комплект для ${level} рівня</div>
           ${Object.entries(GEAR_TYPES).map(([k, n]) => `<div class="row" style="justify-content:space-between;padding:4px 0"><span class="dim">${n}</span><span>${esc(gear[k]?.name || "—")}</span></div>`).join("")}
@@ -75,7 +76,7 @@ export function render(root) {
         </div>
         <div class="card"><div class="row" style="margin-bottom:10px"><div class="h2" style="margin:0">Тактична міні-мапа</div><span class="sp"></span><a class="btn btn--sm" href="#map?spot=${best.spot.id}">На мапу</a></div><div id="mini"></div></div>
       </div>
-      <p class="note">Оцінка = частка клювань × ціна риби × ваш темп. Це орієнтир, а не гарантія: точний вибір риби робить сервер. Неточні цифри? Скажіть старшим — вони виправлять каталог.</p>`;
+      <p class="note">Оцінка = частка клювань × ціна риби × ваш темп. Коли на водоймі записано ≥20 риб, частки беруться з записів сім'ї. Це орієнтир, а не гарантія: точний вибір риби робить сервер. Неточні цифри? Скажіть старшим — вони виправлять каталог.</p>`;
     mini = mountMap($("#mini", out), { height: "300px", selected: best.spot.id, labels: true, filter: (s) => s.level <= level, onSelect: (id) => (location.hash = "#map?spot=" + id) });
     setTimeout(() => mini?.focus(best.spot.id, 2.2), 0);
   }

@@ -19,7 +19,8 @@ export function realPrice(fishId) {
 }
 
 export function rateSpot(spot, level, bitesPerHour) {
-  const mix = spotMix(spot, level);
+  const fromLogMix = logMix(spot, level);
+  const mix = fromLogMix || spotMix(spot, level);
   if (!mix.length) return null;
   const perBite = mix.reduce((s, r) => s + (r.p / 100) * realPrice(r.fish.id), 0);
   // Наживка: та, що підходить найбільшій частці улову.
@@ -31,7 +32,7 @@ export function rateSpot(spot, level, bitesPerHour) {
   let dMin = a.fish.dMin ?? 0, dMax = a.fish.dMax ?? 0;
   if (b) { const lo = Math.max(dMin, b.fish.dMin ?? 0), hi = Math.min(dMax, b.fish.dMax ?? 0); if (lo <= hi) { dMin = lo; dMax = hi; } }
   const fromLog = spotLogStats(spot.id);
-  return { spot, mix, perBite, perHour: perBite * bitesPerHour, bait: byId("baits", baitId), dMin, dMax, fromLog };
+  return { spot, mix, mixSource: fromLogMix ? "log" : "catalog", perBite, perHour: perBite * bitesPerHour, bait: byId("baits", baitId), dMin, dMax, fromLog };
 }
 
 export function bestSpots(level, bitesPerHour) {
@@ -48,6 +49,58 @@ export function spotLogStats(spotId) {
   const qty = list.reduce((s, c) => s + c.qty, 0);
   const total = list.reduce((s, c) => s + c.total, 0);
   return { qty, total, perFish: qty ? total / qty : 0, people: new Set(list.map((c) => c.userId)).size };
+}
+
+// Скільки риби з записів треба, щоб склад улову брався з журналу, а не з каталогу.
+export const LOG_MIX_MIN = 20;
+
+// Повна статистика водойми за записами сім'ї (period: day/week/month/all).
+export function spotStats(spotId, period = "all") {
+  const list = catchesIn(period).filter((c) => c.spotId === spotId);
+  const qty = list.reduce((s, c) => s + c.qty, 0);
+  const total = list.reduce((s, c) => s + c.total, 0);
+  const fish = new Map(), people = new Map();
+  for (const c of list) {
+    const f = fish.get(c.fishId) || { id: c.fishId, qty: 0, total: 0, biggest: 0, records: 0 };
+    f.qty += c.qty; f.total += c.total; f.records++; f.biggest = Math.max(f.biggest, c.weight || 0);
+    fish.set(c.fishId, f);
+    const p = people.get(c.userId) || { userId: c.userId, name: c.userName, qty: 0, total: 0, records: 0, last: 0 };
+    p.qty += c.qty; p.total += c.total; p.records++; p.last = Math.max(p.last, c.ts); p.name = c.userName || p.name;
+    people.set(c.userId, p);
+  }
+  const mix = [...fish.values()].map((f) => ({ ...f, share: qty ? (f.qty / qty) * 100 : 0, avg: f.qty ? f.total / f.qty : 0 })).sort((a, b) => b.qty - a.qty);
+  const top = [...people.values()].sort((a, b) => b.total - a.total);
+  const biggest = list.reduce((m, c) => ((c.weight || 0) > (m?.weight || 0) ? c : m), null);
+  const days = new Set(list.map((c) => new Date(c.ts).toDateString())).size;
+  return { list, records: list.length, qty, total, perFish: qty ? total / qty : 0, mix, top, biggest, days, last: list.reduce((m, c) => Math.max(m, c.ts), 0) };
+}
+
+// Зведення по всіх водоймах (для таблиці «Місця лову»).
+export function spotsSummary(period = "all") {
+  const out = new Map();
+  for (const c of catchesIn(period)) {
+    const k = c.spotId || "";
+    const r = out.get(k) || { spotId: k, records: 0, qty: 0, total: 0, people: new Set(), last: 0, fish: new Map() };
+    r.records++; r.qty += c.qty; r.total += c.total; r.people.add(c.userId); r.last = Math.max(r.last, c.ts);
+    r.fish.set(c.fishId, (r.fish.get(c.fishId) || 0) + c.qty);
+    out.set(k, r);
+  }
+  for (const r of out.values()) {
+    r.perFish = r.qty ? r.total / r.qty : 0;
+    r.topFish = [...r.fish.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, q]) => ({ id, q, share: (q / r.qty) * 100 }));
+    r.people = r.people.size;
+  }
+  return out;
+}
+
+// Склад улову за журналом: частки з записів сім'ї (лише риба доступного рівня).
+function logMix(spot, level) {
+  const st = spotStats(spot.id);
+  if (st.qty < LOG_MIX_MIN) return null;
+  const rows = st.mix.map((m) => ({ fish: byId("fish", m.id), share: m.qty })).filter((r) => r.fish && r.fish.level <= level);
+  const total = rows.reduce((s, r) => s + r.share, 0);
+  if (!total) return null;
+  return rows.map((r) => ({ ...r, p: (r.share / total) * 100 })).sort((a, b) => b.p - a.p);
 }
 
 // Мінімальна снасть для рівня: найкраща з доступних кожного типу.
