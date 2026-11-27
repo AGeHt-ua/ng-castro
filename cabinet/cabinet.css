@@ -456,3 +456,45 @@ a.cb-job:hover .cb-job__btn{ background:var(--c-red); color:#fff; }
   .ct-grid2, .ct-grid3{ grid-template-columns:1fr; }
   .ct-contrib input[name="amount"]{ width:100%; }
 }
+
+/* ---------- Звіти по контрактах ---------- */
+.ct-badge--rej{ background:rgba(224,24,45,.12); border-color:rgba(224,24,45,.45); color:#ffb3bb; }
+.ct-filters button.has-badge span{ display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 4px; border-radius:9px; background:var(--c-red); color:#fff; }
+.ct-item__txt em{ font-style:normal; color:#ffd27a; }
+.ct-item.is-sel .ct-item__txt em{ color:#fff; }
+.ct-bar{ display:flex; }
+.ct-bar i{ flex:none; }
+.ct-bar i.is-pending{ background:repeating-linear-gradient(45deg, rgba(245,185,66,.55) 0 6px, rgba(245,185,66,.25) 6px 12px); }
+.ct-pend{ display:block; margin-top:4px; font-size:12px; color:#ffd27a; }
+.ct-report{ display:flex; flex-direction:column; gap:10px; }
+.ct-report .ct-muted{ font-size:13px; }
+.ct-report__goals{ display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:10px; }
+.ct-report label{ display:flex; flex-direction:column; gap:6px; font-size:12px; color:var(--c-dim); }
+.ct-report input[type="number"], .ct-report input[type="text"], .ct-report textarea, .ct-ractions input{
+  padding:10px 12px; background:rgba(0,0,0,.35); border:1px solid var(--cb-line); color:#fff; font:inherit; outline:none; min-width:0; }
+.ct-report input:focus, .ct-report textarea:focus, .ct-ractions input:focus{ border-color:rgba(224,24,45,.6); }
+.ct-file{ position:relative; flex-direction:row!important; align-items:center; justify-content:center; padding:14px; border:1px dashed rgba(224,24,45,.55); color:#fff!important; font-size:13px!important; cursor:pointer; }
+.ct-file:hover{ background:rgba(224,24,45,.08); }
+.ct-file input{ position:absolute; inset:0; opacity:0; cursor:pointer; }
+.ct-file__list{ display:flex; flex-wrap:wrap; gap:6px; }
+.ct-file__list:empty{ display:none; }
+.ct-shots{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.ct-shots img{ display:block; width:160px; height:96px; object-fit:cover; border:1px solid var(--cb-line); transition:border-color .2s; }
+.ct-shots a:hover img{ border-color:var(--c-red); }
+.ct-queue{ display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:14px; }
+.ct-rcard{ padding:18px; background:var(--cb-card); border:1px solid var(--cb-line); border-left:3px solid #f5b942; }
+.ct-rcard header{ display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; }
+.ct-rcard header b{ font-size:15px; }
+.ct-rcard header span{ color:var(--c-red); font-weight:700; font-size:13px; }
+.ct-rcard header small{ margin-left:auto; color:var(--c-dim); }
+.ct-ritems{ margin-top:10px; color:var(--c-muted); }
+.ct-ritems b{ color:#fff; }
+.ct-rcomment{ margin:8px 0 0; color:var(--c-muted); font-style:italic; }
+.ct-ractions{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:14px; }
+.ct-ractions label{ display:flex; align-items:center; gap:8px; font-size:12px; color:var(--c-dim); }
+.ct-ractions input{ width:80px; padding:8px 10px; }
+.ct-myreports .ct-hrow > span:not(.ct-badge){ flex:1; min-width:160px; }
+@media (max-width:560px){
+  .ct-shots img{ width:calc(50vw - 40px); }
+  .ct-queue{ grid-template-columns:1fr; }
+}

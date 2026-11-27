@@ -4,6 +4,7 @@
 import { CONTRACTS_SEED } from "./contracts-seed.js";
 
 const MAX_CONTRIB = 100000;
+const SHOT_ID = /^[A-Za-z0-9_-]{16,40}$/;          // id скріншота у сховищі Worker-а
 class ApiError extends Error { constructor(status, code) { super(code); this.status = status; } }
 const fail = (s, c) => { throw new ApiError(s, c); };
 const str = (v, max = 120) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
@@ -31,8 +32,14 @@ function cleanContract(x) {
  *   listContracts() → [c]; putContract(c); delContract(id); seeded() → bool; markSeeded()
  *   getStates() → {contractId: {availableAt, runId}}; putState(contractId, state)
  *   getRun(id); putRun(run); listRuns(status, limit) → [run]
- *   listContribs(runIds[]) → [contrib]; getContrib(id); putContrib(c); delContrib(id)
+ *   listContribs(runIds[]) → [report]; getContrib(id); putContrib(r) (insert або оновлення); delContrib(id)
+ *   listContribsByStatus(status, limit) → [report]; listContribsByUser(userId, limit) → [report]
  *   getMeta() → {}; putMeta(meta)
+ */
+/**
+ * opts.onReport(report, contract)  — новий звіт (сповіщення в Discord; помилка не зупиняє звіт)
+ * opts.onReview({ report, contract, status, points, reason, reviewer }) — перевірка звіту.
+ *   Для прийнятого звіту з Е-балами помилка = звіт лишається «на перевірці» (бали мають дійти).
  */
 export function createContractsApi(store, opts = {}) {
   const now = () => (opts.now ? opts.now() : Date.now());
@@ -70,7 +77,9 @@ export function createContractsApi(store, opts = {}) {
       const run = st.runId ? runById[st.runId] || null : null;
       return { ...c, availableAt: st.availableAt || null, run };
     });
-    return { me: user, meta, contracts: list, history, serverTime: now() };
+    const queue = user.lead ? await store.listContribsByStatus("pending", 100) : [];
+    const mine = await store.listContribsByUser(user.id, 30);
+    return { me: user, meta, contracts: list, history, queue, mine, serverTime: now() };
   }
 
   async function addProgress(run, goal, delta) {
@@ -83,36 +92,72 @@ export function createContractsApi(store, opts = {}) {
   const routes = {
     "GET /contracts/state": (u) => state(u),
 
-    // Будь-хто з сімʼї: «я здав N одиниць по цілі»
-    "POST /contracts/contribute": async (u, b) => {
-      if (!idOk(b?.runId)) fail(400, "bad_request");
-      const run = await store.getRun(b.runId);
-      if (!run || run.status !== "active") fail(409, "run_not_active");
-      const c = (await store.listContracts()).find((x) => x.id === run.contractId);
-      const goal = Math.trunc(num(b.goal, 0, 10, -1));
-      if (!c || goal < 0 || goal >= c.goals.length) fail(400, "bad_goal");
-      const amount = num(b.amount, -MAX_CONTRIB, MAX_CONTRIB, 0);
-      if (!amount) fail(400, "bad_amount");
-      if (amount < 0 && !u.lead) fail(403, "forbidden");
+    // Будь-хто з сімʼї: звіт «що здав у грі» зі скріншотами → «на перевірці»
+    "POST /contracts/report": async (u, b) => {
+      if (!idOk(b?.contractId)) fail(400, "bad_request");
+      const c = (await store.listContracts()).find((x) => x.id === b.contractId) || fail(404, "not_found");
+      const items = (Array.isArray(b.items) ? b.items : []).map((it) => ({ goal: Math.trunc(num(it?.goal, 0, 10, -1)), amount: num(it?.amount, 0, MAX_CONTRIB, 0) }))
+        .filter((it) => it.goal >= 0 && it.goal < c.goals.length && it.amount > 0);
+      if (!items.length) fail(400, "bad_amount");
       const forName = u.lead ? str(b.forName, 60) : "";
-      const contrib = {
-        id: newId(), runId: run.id, contractId: run.contractId, goal, amount,
+      const shots = (Array.isArray(b.shots) ? b.shots : []).filter((x) => typeof x === "string" && SHOT_ID.test(x)).slice(0, 3);
+      if (!shots.length && !forName) fail(400, "shot_required");
+      // контракт запускають у грі: перший звіт сам відкриває раунд на сайті
+      let run = await activeRunOf(c.id);
+      if (!run) {
+        run = { id: newId(), contractId: c.id, status: "active", startedAt: now(), deadline: null, progress: c.goals.map(() => 0), startedBy: "звіт" };
+        await store.putRun(run);
+        const st = (await store.getStates())[c.id] || {};
+        await store.putState(c.id, { availableAt: st.availableAt && st.availableAt > now() ? st.availableAt : null, runId: run.id });
+      }
+      const report = {
+        id: newId(), runId: run.id, contractId: c.id, goal: items.length === 1 ? items[0].goal : -1,
+        amount: items.reduce((s2, it) => s2 + it.amount, 0), items, shots, comment: str(b.comment, 300),
         userId: forName ? "name:" + forName.toLowerCase() : u.id, userName: forName || str(u.name, 60),
-        note: str(b.note, 120), ts: now(), by: forName ? str(u.name, 60) : "",
+        by: forName ? str(u.name, 60) : "", ts: now(),
+        // запис керівництва «за когось» (з гри) — одразу прийнятий, без Е-балів
+        status: forName ? "accepted" : "pending", points: 0,
+        ...(forName ? { reviewedBy: str(u.name, 60), reviewedAt: now() } : {}),
       };
-      await store.putContrib(contrib);
-      await addProgress(run, goal, amount);
-      return { contrib, progress: run.progress };
+      await store.putContrib(report);
+      if (report.status === "accepted") for (const it of items) await addProgress(run, it.goal, it.amount);
+      else if (opts.onReport) { try { await opts.onReport(report, c); } catch (e) { console.warn("onReport", e); } }
+      return { report };
     },
-    "POST /contracts/contrib/delete": async (u, b) => {
+    "POST /contracts/report/delete": async (u, b) => {
       if (!idOk(b?.id)) fail(400, "bad_request");
-      const c = await store.getContrib(b.id);
-      if (!c) return {};
-      if (c.userId !== u.id) needLead(u);
-      const run = await store.getRun(c.runId);
-      await store.delContrib(c.id);
-      if (run && run.status === "active") await addProgress(run, c.goal, -c.amount);
+      const r = await store.getContrib(b.id);
+      if (!r) return {};
+      if (!(r.userId === u.id && r.status === "pending")) needLead(u);
+      await store.delContrib(r.id);
+      if (r.status === "accepted") {
+        const run = await store.getRun(r.runId);
+        if (run) for (const it of reportItems(r)) await addProgress(run, it.goal, -it.amount);
+      }
       return {};
+    },
+    "POST /contracts/review": async (u, b) => {
+      needLead(u);
+      if (!idOk(b?.id)) fail(400, "bad_request");
+      const r = await store.getContrib(b.id);
+      if (!r) fail(404, "not_found");
+      if (r.status !== "pending") fail(409, "already_reviewed");
+      const c = (await store.listContracts()).find((x) => x.id === r.contractId);
+      const accept = !!b.accept;
+      const points = accept ? Math.trunc(num(b.points, 0, 10000, 0)) : 0;
+      const reason = str(b.reason, 200);
+      const payload = { report: r, contract: c, status: accept ? "accepted" : "rejected", points, reason, reviewer: { id: u.id, name: str(u.name, 60) } };
+      if (opts.onReview) {
+        try { await opts.onReview(payload); }
+        catch (e) { if (accept && points > 0) fail(503, "bot_unreachable"); console.warn("onReview", e); }
+      }
+      Object.assign(r, { status: payload.status, points, reason, reviewedBy: str(u.name, 60), reviewedAt: now() });
+      await store.putContrib(r);
+      if (accept) {
+        const run = await store.getRun(r.runId);
+        if (run) for (const it of reportItems(r)) await addProgress(run, it.goal, it.amount);
+      }
+      return { report: r };
     },
 
     // ---- Керівництво ----
@@ -203,15 +248,21 @@ export function createContractsApi(store, opts = {}) {
   };
 }
 
+export function reportItems(r) {
+  return Array.isArray(r?.items) && r.items.length ? r.items : (r && r.goal >= 0 ? [{ goal: r.goal, amount: r.amount }] : []);
+}
+
 // Частка кожного учасника: сума (внесок / ціль) по цілях, нормована на весь внесок сімʼї.
 export function shares(contract, run) {
   const by = new Map();
   for (const c of run?.contribs || []) {
-    const g = contract.goals[c.goal]; if (!g) continue;
-    const pts = c.amount / g.target;
-    const r = by.get(c.userId) || { name: c.userName, pts: 0, units: {} };
-    r.pts += pts; r.name = c.userName; r.units[c.goal] = (r.units[c.goal] || 0) + c.amount;
-    by.set(c.userId, r);
+    if (c.status && c.status !== "accepted") continue;   // рахуються лише прийняті звіти
+    for (const it of reportItems(c)) {
+      const g = contract.goals[it.goal]; if (!g) continue;
+      const r = by.get(c.userId) || { name: c.userName, pts: 0, units: {} };
+      r.pts += it.amount / g.target; r.name = c.userName; r.units[it.goal] = (r.units[it.goal] || 0) + it.amount;
+      by.set(c.userId, r);
+    }
   }
   const total = [...by.values()].reduce((s, r) => s + Math.max(0, r.pts), 0) || 1;
   return [...by.entries()].map(([id, r]) => ({ id, ...r, pct: Math.max(0, r.pts) / total * 100 })).filter((r) => r.pts > 0).sort((a, b) => b.pct - a.pct);
