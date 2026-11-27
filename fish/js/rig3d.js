@@ -49,7 +49,9 @@ export async function openRig3D({ spot, rig: start, onSave }) {
   const anchors = {}; // слот → THREE.Vector3 (локальні координати групи)
   const canvas = root.querySelector("canvas");
   const stage = root.querySelector(".rig3d__stage");
-  let rotY = -0.35, rotX = 0.18, dist = 13, tRotY = rotY, tRotX = rotX, tDist = dist;
+  let rotY = -0.35, rotX = 0.18, dist = 13, tRotY = rotY, tRotX = rotX, zoom = 1;
+  // наскільки близько підлітати до деталі
+  const FOCUS_DIST = { rod: 13, reel: 2.4, line: 7, weight: 1.6, hook: 1.3, bait: 1.3 };
 
   try {
     THREE = THREE || (await import(THREE_URL));
@@ -73,138 +75,191 @@ export async function openRig3D({ spot, rig: start, onSave }) {
   const fill = new THREE.DirectionalLight(0x6fb6ff, 0.8); fill.position.set(-3, -4, 5); scene.add(fill);
   // відблиск «води» під вудкою
   const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshBasicMaterial({ color: 0x0f2a3a, transparent: true, opacity: 0.35 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = -3.6; scene.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -2.9; scene.add(floor);
 
   group = new THREE.Group(); scene.add(group);
 
-  const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.2, ...o });
+  // ---------- модель ----------
+  // Масштаб: 1 одиниця ≈ 24 см (вудка ~2,4 м від торця до кінчика).
   const ROD_X0 = -5, ROD_X1 = 5;
-  const blankR = (x, rod) => { const t = (x - ROD_X0) / (ROD_X1 - ROD_X0); const base = 0.085 + (rod?.power || 1) * 0.008; return base * (1 - t) + 0.016 * t; };
-  const cyl = (r0, r1, len, mat, seg = 24) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, len, seg), mat); m.rotation.z = -Math.PI / 2; return m; };
-  const GUIDES = [-2.3, -0.7, 0.8, 2.2, 3.4, 4.35];
+  // легкий прогин бланка до кінчика (від ваги оснастки)
+  const droop = (x) => (x <= -2.6 ? 0 : -0.34 * Math.pow((x + 2.6) / (ROD_X1 + 2.6), 2.3));
+  const blankR = (x, rod) => {
+    const t = Math.max(0, (x + 2.6) / (ROD_X1 + 2.6));
+    const butt = 0.034 + (rod?.power || 1) * 0.004;   // ~8–10 мм діаметр біля рукояті
+    return butt * Math.pow(1 - t, 1.25) + 0.0055 * t;   // ~2,5 мм на кінчику
+  };
+  const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.2, ...o });
+  // циліндр між двома точками
+  const seg = (a, b, ra, rb, mat, n = 20) => {
+    const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rb, ra, len, n), mat);
+    m.position.copy(a).addScaledVector(d, 0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    return m;
+  };
+  const P = (x, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+  // кільця: стартове велике, далі дрібнішають і густішають до кінчика
+  const GUIDES = [-1.75, -0.35, 0.85, 1.9, 2.8, 3.55, 4.15, 4.62];
+  const centers = {}; // центри деталей — куди наближати камеру
 
   function build() {
     group.clear();
     const rod = rigItem("rod", rig.rod), reel = rigItem("reel", rig.reel), line = rigItem("line", rig.line);
     const hook = rigItem("hook", rig.hook), weight = rigItem("weight", rig.weight), bait = rigItem("bait", rig.bait);
     const rt = tier(rod);
-    const blankCol = rod ? [0x1b2433, 0x2f3d24, 0x161616][rt] : 0x3a3f47;
-    const accent = [0x4c8dff, 0x8bc34a, 0xe0182d][rt];
+    const blankCol = rod ? [0x20262f, 0x23301f, 0x131313][rt] : 0x3a3f47;
+    const wrapCol = [0x2f6fd6, 0x7fae3e, 0xc0142a][rt];
+    const steel = M(0xc9ced6, { metalness: 1, roughness: 0.16 });
+    const insert = M(0x1d1f23, { metalness: 0.4, roughness: 0.25 });      // керамічна вставка кільця
+    const blankMat = M(blankCol, { roughness: rod ? 0.28 : 0.7, metalness: rod ? 0.4 : 0.05, transparent: !rod, opacity: rod ? 1 : 0.45 });
 
-    // бланк (сегментами — щоб тоншав до кінчика)
-    const blankMat = M(blankCol, { roughness: rod ? 0.32 : 0.7, metalness: rod ? 0.35 : 0.05, transparent: !rod, opacity: rod ? 1 : 0.45 });
-    const segs = 14;
-    for (let i = 0; i < segs; i++) {
-      const a = -3.0 + (i * (ROD_X1 + 3.0)) / segs, b = -3.0 + ((i + 1) * (ROD_X1 + 3.0)) / segs;
-      const s = cyl(blankR(a, rod), blankR(b, rod), b - a + 0.002, blankMat); s.position.x = (a + b) / 2; group.add(s);
+    // бланк — сегментами вздовж кривої прогину
+    const N = 40, x0 = -2.95;
+    for (let i = 0; i < N; i++) {
+      const a = x0 + (i * (ROD_X1 - x0)) / N, b = x0 + ((i + 1) * (ROD_X1 - x0)) / N;
+      group.add(seg(P(a, droop(a)), P(b, droop(b)), blankR(a, rod), blankR(b, rod), blankMat, 14));
     }
-    // рукоять (корок/EVA), котушкотримач, передня ручка, торець
-    const grip = cyl(0.13, 0.12, 1.5, M(rod ? (rt === 1 ? 0xb08a5a : 0x222222) : 0x555555, { roughness: 0.9, metalness: 0 })); grip.position.x = -4.25; group.add(grip);
-    const butt = cyl(0.135, 0.135, 0.12, M(0x111111, { metalness: 0.6 })); butt.position.x = -5.03; group.add(butt);
-    const seat = cyl(0.1, 0.1, 0.8, M(rod ? 0x8a8f99 : 0x666666, { metalness: 0.85, roughness: 0.25 })); seat.position.x = -3.1; group.add(seat);
-    const ring = cyl(0.115, 0.115, 0.08, M(accent, { metalness: 0.7, roughness: 0.3 })); ring.position.x = -2.68; group.add(ring);
-    const fore = cyl(0.11, 0.095, 0.5, M(rod ? (rt === 1 ? 0xb08a5a : 0x222222) : 0x555555, { roughness: 0.9, metalness: 0 })); fore.position.x = -2.4; group.add(fore);
-    // обмотки й кільця
+    // рукоять: розділений корок/EVA, котушкотримач з гайками, торець
+    const gripMat = M(rod ? (rt === 1 ? 0xb48d5c : 0x1c1c1c) : 0x555555, { roughness: 0.95, metalness: 0 });
+    const metal = M(rod ? 0x7d838c : 0x666666, { metalness: 0.85, roughness: 0.25 });
+    group.add(seg(P(-5.0), P(-4.55), 0.06, 0.058, gripMat));               // нижня ручка
+    group.add(seg(P(-5.04), P(-5.0), 0.062, 0.062, M(0x0e0e0e, { metalness: 0.5 })));  // торець
+    group.add(seg(P(-4.55), P(-4.25), 0.03, 0.03, blankMat));               // проміжок (видно бланк)
+    group.add(seg(P(-4.25), P(-3.62), 0.058, 0.052, gripMat));              // верхня ручка
+    group.add(seg(P(-3.62), P(-3.5), 0.05, 0.05, metal));                  // гайка
+    group.add(seg(P(-3.5), P(-3.0), 0.042, 0.042, metal));                 // котушкотримач
+    group.add(seg(P(-3.0), P(-2.92), 0.05, 0.047, metal));                 // гайка
+    group.add(seg(P(-2.92), P(-2.86), 0.046, 0.04, M(wrapCol, { metalness: 0.6, roughness: 0.3 }))); // декор-кільце
+    centers.rod = P(0, 0, 0);
+    anchors.rod = P(-4.0, 0.16, 0);
+
+    // кільця висять ЗНИЗУ бланка (з того ж боку, що й котушка)
     const guidePts = [];
     GUIDES.forEach((gx, i) => {
-      const r = blankR(gx, rod), h = 0.34 - i * 0.045, rr = 0.16 - i * 0.022;
-      const wrap = cyl(r + 0.012, r + 0.012, 0.14, M(accent, { metalness: 0.4 })); wrap.position.x = gx; group.add(wrap);
-      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, h, 8), M(0xb9c0c9, { metalness: 0.95, roughness: 0.2 }));
-      stalk.position.set(gx, r + h / 2, 0); group.add(stalk);
-      const torus = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.018, 10, 28), M(0xd9dde3, { metalness: 1, roughness: 0.15 }));
-      torus.position.set(gx, r + h + rr, 0); torus.rotation.y = Math.PI / 2; group.add(torus);
-      guidePts.push(new THREE.Vector3(gx, r + h + rr * 0.6, 0));
+      const k = i / (GUIDES.length - 1);
+      const r = blankR(gx, rod), y0 = droop(gx);
+      const rr = 0.075 * (1 - k) + 0.022 * k;          // радіус кільця: ~18 мм → ~5 мм
+      const h = 0.25 * (1 - k) + 0.05 * k;             // висота ніжки
+      const cy = y0 - r - h - rr;
+      group.add(seg(P(gx - 0.05, y0 - r * 0.9), P(gx + 0.05, y0 - r * 0.9), r + 0.004, r + 0.004, M(wrapCol, { metalness: 0.3, roughness: 0.4 }), 12)); // обмотка
+      group.add(seg(P(gx - 0.03, y0 - r), P(gx, cy + rr), 0.006, 0.005, steel, 6));   // ніжка-рамка
+      group.add(seg(P(gx + 0.03, y0 - r), P(gx, cy + rr), 0.006, 0.005, steel, 6));
+      const frame = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.006 + rr * 0.06, 8, 32), steel);
+      frame.position.set(gx, cy, 0); frame.rotation.y = Math.PI / 2; group.add(frame);
+      const ins = new THREE.Mesh(new THREE.TorusGeometry(rr * 0.86, rr * 0.08, 8, 32), insert);
+      ins.position.set(gx, cy, 0); ins.rotation.y = Math.PI / 2; group.add(ins);
+      guidePts.push(P(gx, cy, 0));
     });
-    const tipTop = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.012, 8, 16), M(0xd9dde3, { metalness: 1, roughness: 0.15 }));
-    tipTop.position.set(ROD_X1 + 0.03, 0.02, 0); tipTop.rotation.y = Math.PI / 2; group.add(tipTop);
-    anchors.rod = new THREE.Vector3(-4.3, 0.18, 0);
+    // тюльпан на кінчику
+    const tipY = droop(ROD_X1);
+    const tipRing = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.005, 6, 16), steel);
+    tipRing.position.set(ROD_X1 + 0.03, tipY - 0.012, 0); tipRing.rotation.y = Math.PI / 2; group.add(tipRing);
+    const tip = P(ROD_X1 + 0.03, tipY - 0.012, 0);
 
-    // котушка
-    const reelPos = new THREE.Vector3(-3.1, -0.62, 0);
-    anchors.reel = reelPos.clone().add(new THREE.Vector3(0, -0.05, 0.45));
+    // ---- безінерційна котушка (під котушкотримачем) ----
+    const reelY = -0.5;
+    const spoolFront = P(-2.98, reelY, 0);
+    centers.reel = P(-3.2, reelY + 0.1, 0);
+    anchors.reel = P(-3.35, reelY - 0.25, 0.1);
     if (reel) {
-      const t = tier(reel), body = [0x8f969f, 0x2f6fd6, 0xc9a24a][t];
-      const g = new THREE.Group(); g.position.copy(reelPos);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.06), M(body, { metalness: 0.7, roughness: 0.3 })); foot.position.y = 0.3; g.add(foot);
-      const housing = new THREE.Mesh(new THREE.SphereGeometry(0.3, 24, 16), M(body, { metalness: 0.75, roughness: 0.28 })); housing.scale.set(1.2, 1, 0.9); g.add(housing);
-      const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.42, 32), M(0xd0d4da, { metalness: 0.9, roughness: 0.2 }));
-      spool.rotation.z = -Math.PI / 2; spool.position.x = 0.48; g.add(spool);
-      if (line) { const lt = tier(line); const wound = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.255, 0.3, 32), M([0x9fd3ff, 0x5fb7e6, 0xc6e83a][lt], { roughness: 0.6, metalness: 0 })); wound.rotation.z = -Math.PI / 2; wound.position.x = 0.48; g.add(wound); }
-      const bail = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.015, 8, 32, Math.PI), M(0xe8eaee, { metalness: 1, roughness: 0.1 })); bail.position.x = 0.48; bail.rotation.y = Math.PI / 2; g.add(bail);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.5), M(0x22252a, { metalness: 0.6 })); arm.position.set(0, -0.05, 0.38); g.add(arm);
-      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.18, 16), M(accent, { roughness: 0.5 })); knob.rotation.x = Math.PI / 2; knob.position.set(0, -0.05, 0.68); g.add(knob);
-      group.add(g);
-      group.userData.knob = arm;
+      const t = tier(reel), bodyCol = [0x4a4e54, 0x33373d, 0x2a2c30][t], accentCol = [0x9aa1aa, 0x2f6fd6, 0xc9a24a][t];
+      const body = M(bodyCol, { metalness: 0.8, roughness: 0.38 }), dark = M(0x15171a, { metalness: 0.5, roughness: 0.4 }), acc = M(accentCol, { metalness: 0.9, roughness: 0.25 });
+      const g = new THREE.Group(); group.add(g);
+      g.add(seg(P(-3.32, -0.044), P(-3.32, reelY + 0.16), 0.022, 0.03, body, 10));          // ніжка
+      g.add(seg(P(-3.45, -0.05), P(-3.15, -0.05), 0.012, 0.012, body, 8));                  // лапка
+      const housing = new THREE.Mesh(new THREE.SphereGeometry(0.13, 24, 18), body);        // корпус
+      housing.scale.set(1.25, 1, 0.8); housing.position.set(-3.36, reelY, 0); g.add(housing);
+      g.add(seg(P(-3.26, reelY), P(-3.12, reelY), 0.1, 0.12, dark, 28));                    // ротор
+      g.add(seg(P(-3.12, reelY), P(-3.08, reelY), 0.12, 0.085, dark, 28));
+      g.add(seg(P(-3.2, reelY), P(-3.17, reelY), 0.113, 0.115, acc, 28));                     // кольорова смуга ротора
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 20), acc); cap.rotation.x = Math.PI / 2; cap.position.set(-3.38, reelY, 0.108); g.add(cap);
+      g.add(seg(P(-3.1, reelY), P(-2.96, reelY), 0.075, 0.08, M(0xd4d8de, { metalness: 0.95, roughness: 0.15 }), 32)); // шпуля
+      g.add(seg(P(-2.965, reelY), P(-2.95, reelY), 0.085, 0.085, M(0xd4d8de, { metalness: 0.95, roughness: 0.15 }), 32)); // губа шпулі
+      if (line) {
+        const lt = tier(line);
+        g.add(seg(P(-3.08, reelY), P(-2.975, reelY), 0.071, 0.075, M([0xbfe3ff, 0x63b4e8, 0xb8e02c][lt], { roughness: 0.65, metalness: 0 }), 32)); // намотана волосінь
+      }
+      const bail = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.005, 6, 32, Math.PI), M(0xe6e9ee, { metalness: 1, roughness: 0.1 }));
+      bail.position.set(-3.1, reelY, 0); bail.rotation.set(0, Math.PI / 2, Math.PI * 0.15); g.add(bail);   // дужка
+      // ручка з кривошипом
+      const crank = new THREE.Group(); crank.position.set(-3.38, reelY, 0.11); g.add(crank);
+      crank.add(seg(P(0, 0, 0), P(0, 0, 0.06), 0.02, 0.02, body, 12));
+      const arm = seg(P(0, 0, 0.06), P(0, -0.17, 0.08), 0.012, 0.01, body, 8); crank.add(arm);
+      crank.add(seg(P(0, -0.17, 0.08), P(0, -0.17, 0.15), 0.025, 0.022, M(wrapCol, { roughness: 0.55 }), 14));  // ручка
+      group.userData.knob = crank;
     }
+    anchors.line = reel ? P(-2.9, reelY + 0.14, 0) : P(-1.7, -0.3, 0);
+    centers.line = P(-1.0, -0.3, 0);
 
-    // волосінь: котушка → кільця → кінчик → вниз
-    const tip = new THREE.Vector3(ROD_X1 + 0.03, 0.02, 0);
-    const hang = new THREE.Vector3(ROD_X1 + 0.03, -1.55, 0);
-    anchors.line = reel ? reelPos.clone().add(new THREE.Vector3(0.48, 0.3, 0)) : new THREE.Vector3(-1.5, 0.35, 0);
-    if (line && reel) {
-      const lt = tier(line), col = [0xcfe9ff, 0x7cc7ff, 0xd4ff3a][lt];
-      const pts = [reelPos.clone().add(new THREE.Vector3(0.48, 0.25, 0)), ...guidePts, tip];
-      const curve = new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.05);
-      const lm = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9 });
-      group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 120, 0.008 + lt * 0.003, 6, false), lm));
-      const down = new THREE.LineCurve3(tip, hang);
-      group.add(new THREE.Mesh(new THREE.TubeGeometry(down, 8, 0.008 + lt * 0.003, 6, false), lm));
-    }
+    // ---- волосінь: шпуля → кільця → тюльпан → вниз ----
     const hasLine = !!(line && reel);
-    // грузило
-    const wPos = new THREE.Vector3(ROD_X1 + 0.03, -1.7, 0);
-    anchors.weight = wPos.clone().add(new THREE.Vector3(0.75, 0.05, 0));
+    const sinkY = -1.75, hookY = -2.35;
+    const lt = tier(line), lineCol = [0xd9efff, 0x8fd0ff, 0xd8ff3a][lt], lineR = 0.0035 + lt * 0.0012;
+    const lm = new THREE.MeshBasicMaterial({ color: lineCol, transparent: true, opacity: 0.85 });
+    if (hasLine) {
+      const pts = [P(-2.95, reelY + 0.075, 0), ...guidePts, tip];
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.0), 160, lineR, 5, false), lm));
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(tip, P(ROD_X1 + 0.03, sinkY + 0.06, 0)), 4, lineR, 5, false), lm));
+    }
+    // грузило (ковзне, справжній розмір: ~1,2–2,5 см)
+    const wPos = P(ROD_X1 + 0.03, sinkY, 0);
+    centers.weight = wPos.clone();
+    anchors.weight = wPos.clone().add(P(0.5, 0.05, 0));
     if (weight && hasLine) {
-      const t = tier(weight), s = (0.09 + t * 0.045) * 1.7;
-      const w = new THREE.Mesh(new THREE.SphereGeometry(s, 20, 14), M(0x6d727a, { metalness: 0.8, roughness: 0.45 }));
-      w.scale.set(1, 1.7, 1); w.position.copy(wPos); group.add(w);
-      const sw = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 6, 12), M(0xd9dde3, { metalness: 1 })); sw.position.set(wPos.x, wPos.y + s * 1.7 + 0.02, 0); group.add(sw);
+      const t = tier(weight), s = [0.026, 0.038, 0.052][t];
+      const w = new THREE.Mesh(new THREE.SphereGeometry(s, 20, 14), M(0x74797f, { metalness: 0.65, roughness: 0.55 }));
+      w.scale.set(1, 1.55, 1); w.position.copy(wPos); group.add(w);
+      const sw = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.003, 6, 12), steel); sw.position.set(wPos.x, wPos.y + s * 1.55 + 0.012, 0); group.add(sw);
     }
-    // повідець до гачка
-    const hPos = new THREE.Vector3(ROD_X1 + 0.03, -2.75, 0);
+    // повідець і вертлюг
+    const hPos = P(ROD_X1 + 0.03, hookY, 0);
     if (hasLine && (hook || bait)) {
-      const lm = new THREE.MeshBasicMaterial({ color: 0xcfe9ff, transparent: true, opacity: 0.8 });
-      group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(wPos, hPos.clone().add(new THREE.Vector3(0, 0.38, 0))), 6, 0.006, 5, false), lm));
+      const lead = new THREE.MeshBasicMaterial({ color: 0xe6f4ff, transparent: true, opacity: 0.7 });
+      group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(P(wPos.x, sinkY - 0.06, 0), P(hPos.x, hookY + 0.07, 0)), 4, 0.0025, 5, false), lead));
     }
-    // гачок
-    anchors.hook = hPos.clone().add(new THREE.Vector3(-0.95, 0.1, 0));
+    // гачок (#16 ≈ 1 см, #2 ≈ 3 см)
+    centers.hook = hPos.clone();
+    anchors.hook = hPos.clone().add(P(-0.52, 0.0, 0));
     if (hook && hasLine) {
-      const t = tier(hook), sc = (0.7 + t * 0.35) * 2.2;
-      const hg = new THREE.Group(); hg.position.copy(hPos); hg.scale.setScalar(sc);
-      const steel = M(0xc7ccd3, { metalness: 1, roughness: 0.18 });
-      const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), steel); shank.position.y = 0.0; hg.add(shank);
-      const eye = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.009, 6, 12), steel); eye.position.y = 0.17; hg.add(eye);
-      const bend = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 8, 20, Math.PI * 1.15), steel); bend.position.set(0.08, -0.15, 0); bend.rotation.z = Math.PI; hg.add(bend);
-      const point = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.07, 6), steel); point.position.set(0.17, -0.11, 0); hg.add(point);
-      group.add(hg);
+      const t = tier(hook), sc = [0.16, 0.24, 0.34][t];
+      const hg = new THREE.Group(); hg.position.copy(hPos); hg.scale.setScalar(sc); group.add(hg);
+      const hs = M(0xbfc5cc, { metalness: 1, roughness: 0.2 });
+      hg.add(seg(P(0, 0.2), P(0, -0.12), 0.012, 0.012, hs, 8));                         // цівка
+      const eye = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.01, 6, 14), hs); eye.position.y = 0.23; hg.add(eye); // вушко
+      const bend = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 8, 24, Math.PI * 1.05), hs);
+      bend.position.set(0.075, -0.12, 0); bend.rotation.z = Math.PI; hg.add(bend);       // загин
+      hg.add(seg(P(0.15, -0.12), P(0.15, 0.0), 0.012, 0.009, hs, 8));                  // жало
+      const barb = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.05, 6), hs); barb.position.set(0.14, -0.02, 0); barb.rotation.z = 0.5; hg.add(barb);
     }
     // наживка
-    anchors.bait = hPos.clone().add(new THREE.Vector3(0.95, -0.45, 0));
+    centers.bait = hPos.clone().add(P(0, -0.04, 0));
+    anchors.bait = hPos.clone().add(P(0.5, -0.2, 0));
     if (bait && hasLine) group.add(baitMesh(bait.id, hPos));
   }
 
   function baitMesh(id, at) {
-    const g = new THREE.Group(); g.position.copy(at).add(new THREE.Vector3(0.18, -0.38, 0)); g.scale.setScalar(2.2);
+    const g = new THREE.Group(); g.position.copy(at).add(P(0.012, -0.03, 0)); g.scale.setScalar(0.32);
     const add = (m) => (g.add(m), m);
     if (id === "worm" || id === "mealworm") {
-      const col = id === "worm" ? 0xc8645f : 0xd9b26a;
-      const pts = []; for (let i = 0; i <= 14; i++) pts.push(new THREE.Vector3(Math.sin(i * 0.9) * 0.09, -i * 0.035 + 0.2, Math.cos(i * 0.7) * 0.05));
-      add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, id === "worm" ? 0.028 : 0.022, 10, false), M(col, { roughness: 0.55, metalness: 0 })));
+      const col = id === "worm" ? 0xb85a55 : 0xd5ad66;
+      const pts = []; for (let i = 0; i <= 16; i++) pts.push(P(Math.sin(i * 0.8) * 0.08, 0.15 - i * 0.03, Math.cos(i * 0.6) * 0.04));
+      add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, id === "worm" ? 0.026 : 0.02, 10, false), M(col, { roughness: 0.5, metalness: 0 })));
     } else if (id === "bread") {
-      const b = add(new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 1), M(0xf1dfb2, { roughness: 1, metalness: 0 }))); b.scale.set(1.1, 0.8, 0.9);
+      const b = add(new THREE.Mesh(new THREE.DodecahedronGeometry(0.1, 1), M(0xf0dfb4, { roughness: 1, metalness: 0 }))); b.scale.set(1.1, 0.85, 0.9);
     } else if (id === "corn") {
-      for (let i = 0; i < 3; i++) { const k = add(new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 10), M(0xf5c21b, { roughness: 0.4, metalness: 0 }))); k.position.set(0, 0.05 - i * 0.09, 0); k.scale.set(1, 0.8, 0.9); }
+      for (let i = 0; i < 3; i++) { const k = add(new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), M(0xf2be1a, { roughness: 0.35, metalness: 0 }))); k.position.set(0.02, 0.06 - i * 0.085, 0); k.scale.set(1, 0.8, 0.9); }
     } else if (id === "shrimp") {
-      const pts = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI * 1.1; pts.push(new THREE.Vector3(Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0)); }
-      add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.035, 10, false), M(0xff8a65, { roughness: 0.45, metalness: 0 })));
+      const pts = []; for (let i = 0; i <= 12; i++) { const a = (i / 12) * Math.PI * 1.15; pts.push(P(Math.cos(a) * 0.1, Math.sin(a) * 0.1 - 0.05, 0)); }
+      add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.03, 10, false), M(0xf08a68, { roughness: 0.4, metalness: 0 })));
     } else if (id === "squidbait") {
-      const s = add(new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.26, 12), M(0xf3e6f0, { roughness: 0.35, metalness: 0.05, transparent: true, opacity: 0.92 }))); s.rotation.z = Math.PI;
-      for (let i = 0; i < 5; i++) { const t = add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.16, 6), M(0xf0d5e6))); t.position.set(Math.cos(i * 1.25) * 0.04, -0.2, Math.sin(i * 1.25) * 0.04); }
+      const s = add(new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 12), M(0xf1e4ee, { roughness: 0.35, transparent: true, opacity: 0.92 }))); s.rotation.z = Math.PI;
+      for (let i = 0; i < 5; i++) { const t = add(new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.01, 0.14, 6), M(0xeed2e3))); t.position.set(Math.cos(i * 1.25) * 0.035, -0.17, Math.sin(i * 1.25) * 0.035); }
     } else if (id === "lure") {
-      const s = add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 12), M(0xe8e8ea, { metalness: 1, roughness: 0.08 }))); s.scale.set(0.55, 1.4, 0.18);
-      const r = add(new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), M(0xe0182d, { metalness: 0.3 }))); r.position.set(0, 0.08, 0.025);
+      const s = add(new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 12), M(0xe9e9ec, { metalness: 1, roughness: 0.08 }))); s.scale.set(0.5, 1.35, 0.16);
+      const r = add(new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), M(0xe0182d, { metalness: 0.3 }))); r.position.set(0, 0.07, 0.02);
     } else {
-      add(new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), M(0xa46bff, { roughness: 0.5 })));
+      add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), M(0xa46bff, { roughness: 0.5 })));
     }
     return g;
   }
@@ -218,7 +273,7 @@ export async function openRig3D({ spot, rig: start, onSave }) {
     tRotX = Math.max(-0.9, Math.min(1.1, drag.rx + (e.clientY - drag.y) * 0.006));
   });
   canvas.addEventListener("pointerup", () => (drag = null));
-  canvas.addEventListener("wheel", (e) => { e.preventDefault(); tDist = Math.max(6, Math.min(22, tDist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: false });
+  canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom = Math.max(0.25, Math.min(1.8, zoom * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: false });
 
   const spotsEl = root.querySelector(".rig3d__spots");
   function resize() {
@@ -230,17 +285,20 @@ export async function openRig3D({ spot, rig: start, onSave }) {
   const ro = new ResizeObserver(resize); ro.observe(stage);
 
   const v = new THREE.Vector3();
+  const DEFAULT_LOOK = new THREE.Vector3(0, -0.75, 0), look = DEFAULT_LOOK.clone(), tLook = DEFAULT_LOOK.clone();
   const clock = new THREE.Clock();
   function frame() {
     raf = requestAnimationFrame(frame);
     const t = clock.getElapsedTime();
-    rotY += (tRotY - rotY) * 0.12; rotX += (tRotX - rotX) * 0.12; dist += (tDist - dist) * 0.12;
-    if (!drag) tRotY += 0.0008; // легке самообертання
-    const fitDist = dist * (camera.aspect < 1 ? Math.max(1, 0.62 / camera.aspect) : Math.max(1, 1.5 / camera.aspect));
-    camera.position.set(Math.sin(rotY) * Math.cos(rotX) * fitDist, Math.sin(rotX) * fitDist - 0.4, Math.cos(rotY) * Math.cos(rotX) * fitDist);
-    camera.lookAt(0, -0.7, 0);
-    group.position.y = Math.sin(t * 1.2) * 0.04;
-    if (group.userData.knob) group.userData.knob.rotation.x = t * 0.6;
+    const fk = focus && centers[focus] && focus !== "rod" ? focus : null;
+    const tDist = (fk ? FOCUS_DIST[fk] : 13 * (camera.aspect < 1 ? Math.max(1, 0.62 / camera.aspect) : Math.max(1, 1.5 / camera.aspect))) * zoom;
+    tLook.copy(fk ? centers[fk] : DEFAULT_LOOK);
+    rotY += (tRotY - rotY) * 0.12; rotX += (tRotX - rotX) * 0.12; dist += (tDist - dist) * 0.08; look.lerp(tLook, 0.08);
+    if (!drag && !fk) tRotY += 0.0008; // легке самообертання
+    camera.position.set(look.x + Math.sin(rotY) * Math.cos(rotX) * dist, look.y + Math.sin(rotX) * dist, look.z + Math.cos(rotY) * Math.cos(rotX) * dist);
+    camera.lookAt(look);
+    group.position.y = Math.sin(t * 1.2) * 0.015;
+    if (group.userData.knob) group.userData.knob.rotation.z = t * 0.8;
     renderer.render(scene, camera);
     // кнопки-точки кріплення
     const r = stage.getBoundingClientRect();

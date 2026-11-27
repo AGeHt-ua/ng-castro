@@ -211,7 +211,7 @@ export function render(root, params) {
       <button class="btn" id="stop" style="width:100%;margin-top:14px">Завершити рибалку</button>`;
 
     $("#rig3d", el).onclick = async () => {
-      const { openRig3D } = await import("../rig3d.js?v=4");
+      const { openRig3D } = await import("../rig3d.js?v=6");
       openRig3D({ spot: s, rig: pref("rig:" + s.id, null) || pref("rig", {}), onSave: (r) => { setPref("rig:" + s.id, r); setPref("rig", r); side(); } });
     };
     const rigForm = $("#rig", el);
