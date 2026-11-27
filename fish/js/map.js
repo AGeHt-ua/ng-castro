@@ -79,6 +79,51 @@ function schematic() {
   return `<svg class="map__bg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><rect width="${W}" height="${H}" fill="#0d1218"/>${spots}</svg>`;
 }
 
+// ---- контури водойм ----
+// Плавний замкнений контур через точки (Catmull-Rom → кубічні Безьє). pts — [[x,y]] в одиницях сцени.
+export function smoothPath(pts) {
+  const n = pts.length;
+  const f = (v) => v.toFixed(2);
+  if (n < 3) return n ? "M" + pts.map((p) => f(p[0]) + " " + f(p[1])).join("L") : "";
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+    d += `C${f(p1[0] + (p2[0] - p0[0]) / 6)} ${f(p1[1] + (p2[1] - p0[1]) / 6)} ${f(p2[0] - (p3[0] - p1[0]) / 6)} ${f(p2[1] - (p3[1] - p1[1]) / 6)} ${f(p2[0])} ${f(p2[1])}`;
+  }
+  return d + "Z";
+}
+// Спрощення замкненої лінії: ділимо в найдальшій від старту точці, щоб початок=кінець не ламав алгоритм.
+function simplifyClosed(pts, eps) {
+  if (pts.length < 4) return pts;
+  let far = 1, best = -1;
+  for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - pts[0][0], pts[i][1] - pts[0][1]); if (d > best) { best = d; far = i; } }
+  return [...simplify(pts.slice(0, far + 1), eps).slice(0, -1), ...simplify(pts.slice(far), eps)];
+}
+// Спрощення лінії олівця (Рамер–Дуглас–Пекер).
+function simplify(pts, eps) {
+  if (pts.length < 4) return pts;
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop(); let idx = -1, max = eps;
+    const [ax, ay] = pts[a], [bx, by] = pts[b], dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1e-9;
+    for (let i = a + 1; i < b; i++) { const dd = Math.abs(dy * pts[i][0] - dx * pts[i][1] + bx * ay - by * ax) / len; if (dd > max) { max = dd; idx = i; } }
+    if (idx > 0) { keep[idx] = 1; stack.push([a, idx], [idx, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+// Центр полігона (канонічні %) — для підпису.
+export function shapeCenter(shape) {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < shape.length; i++) {
+    const [x0, y0] = shape[i], [x1, y1] = shape[(i + 1) % shape.length], k = x0 * y1 - x1 * y0;
+    a += k; cx += (x0 + x1) * k; cy += (y0 + y1) * k;
+  }
+  if (Math.abs(a) < 1e-9) { const n = shape.length || 1; return { x: shape.reduce((s, p) => s + p[0], 0) / n, y: shape.reduce((s, p) => s + p[1], 0) / n }; }
+  return { x: +(cx / (3 * a)).toFixed(3), y: +(cy / (3 * a)).toFixed(3) };
+}
+export const hasShape = (s) => Array.isArray(s?.shape) && s.shape.length >= 3;
+
 /**
  * mountMap(el, { selected, onSelect, filter, editable, onPlace, onMove, labels, height, extra })
  * onPlace/onMove отримують канонічні %. Повертає { redraw(opts), focus(spotId), destroy() }
@@ -164,8 +209,9 @@ export function mountMap(el, opts = {}) {
   function apply() {
     stage.style.width = W + "px"; stage.style.height = H + "px";
     stage.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
+    stage.style.setProperty("--k", (1 / scale).toFixed(5)); // товщина контурів однакова на будь-якому зумі
     // підписи лишаються одного розміру незалежно від зуму
-    stage.querySelectorAll(".map__spot").forEach((s) => (s.style.transform = `translate(-50%,-50%) scale(${1 / scale})`));
+    stage.querySelectorAll(".map__spot,.map__h").forEach((s) => (s.style.transform = `translate(-50%,-50%) scale(${1 / scale})`));
     scheduleTiles();
   }
   function zoomAt(f, cx, cy) {
@@ -182,18 +228,43 @@ export function mountMap(el, opts = {}) {
     const bg = style ? `<div class="map__tiles" data-base></div><div class="map__tiles" data-hi></div>`
       : img ? `<img class="map__bg" src="${esc(img)}" alt="" draggable="false" style="width:${W}px;height:${H}px;object-fit:fill">` : schematic();
     const spots = db.spots.filter((s) => !o.filter || o.filter(s));
-    stage.innerHTML = bg + spots.map((s) => {
-      const q = project(s, style);
+    const sv = (pt) => { const q = project({ x: pt[0], y: pt[1] }, style); return [q.x * 10, q.y * 10]; };
+    const cls = (s) => `${s.water} ${s.id === o.selected ? "sel" : ""} ${o.selected && o.dimOthers && s.id !== o.selected ? "dim" : ""}`;
+    const editing = (s) => o.edit && s.id === o.edit.id;
+    const shapes = spots.filter((s) => hasShape(s) && !editing(s)).map((s) => `<path class="map__shape ${cls(s)}" data-id="${s.id}" d="${smoothPath(s.shape.map(sv))}"/>`).join("");
+    stage.innerHTML = bg + `<svg class="map__shapes" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${shapes}<g class="map__editg"></g></svg>` + spots.map((s) => {
+      if (editing(s)) return "";
+      const shaped = hasShape(s);
+      const q = project(shaped ? shapeCenter(s.shape) : s, style);
       const size = Math.max(14, (s.r || 4) * 4);
-      const label = o.labels ? `<span class="map__label">${esc(s.name)} <b>${s.level}+</b>${o.extra ? o.extra(s) : ""}</span>` : "";
-      return `<div class="map__spot ${s.water} ${s.id === o.selected ? "sel" : ""}" data-id="${s.id}" style="left:${q.x}%;top:${q.y}%">
-        <span class="map__dot" style="width:${size}px;height:${size}px"></span>${label}</div>`;
-    }).join("");
+      const label = o.labels ? `<span class="map__label">${esc(s.name)}${o.extra ? o.extra(s) : ""}</span>` : "";
+      return `<div class="map__spot ${cls(s)} ${shaped ? "shaped" : ""}" data-id="${s.id}" style="left:${q.x}%;top:${q.y}%">${shaped ? "" : `<span class="map__dot" style="width:${size}px;height:${size}px"></span>`}${label}</div>`;
+    }).join("") + `<div class="map__handles"></div>`;
+    renderEdit();
     el.classList.toggle("editing", !!o.editable);
     const attr = el.querySelector(".map__attr");
     attr.classList.toggle("hidden", !style);
     attr.innerHTML = style?.attr || "";
     apply();
+  }
+
+  // ---- редагування контуру ----
+  // o.edit = { id, shape: [[x,y]] канонічні %, mode: "pencil" | "points" | "view", water, onChange(shape) }
+  function renderEdit() {
+    const g = stage.querySelector(".map__editg"), hs = stage.querySelector(".map__handles");
+    if (!g || !hs) return;
+    if (!o.edit) { g.innerHTML = ""; hs.innerHTML = ""; return; }
+    const pts = (o.edit.shape || []).map((pt) => project({ x: pt[0], y: pt[1] }, style));
+    g.innerHTML = pts.length >= 3 ? `<path class="map__shape edit ${o.edit.water || "fresh"}" d="${smoothPath(pts.map((q) => [q.x * 10, q.y * 10]))}"/>` : "";
+    if (o.edit.mode !== "points") { hs.innerHTML = ""; return; }
+    let html = pts.map((q, i) => `<div class="map__h" data-i="${i}" style="left:${q.x}%;top:${q.y}%" title="Тягніть; подвійний клік — прибрати точку"></div>`).join("");
+    html += pts.map((q, i) => { const r = pts[(i + 1) % pts.length]; return `<div class="map__h mid" data-m="${i}" style="left:${(q.x + r.x) / 2}%;top:${(q.y + r.y) / 2}%" title="Додати точку"></div>`; }).join("");
+    hs.innerHTML = html;
+    hs.querySelectorAll(".map__h").forEach((s) => (s.style.transform = `translate(-50%,-50%) scale(${1 / scale})`));
+  }
+  function strokePreview(list) {
+    const g = stage.querySelector(".map__editg");
+    if (g) g.innerHTML = `<path class="map__stroke" d="M${list.map((q) => (q.x * 10).toFixed(1) + " " + (q.y * 10).toFixed(1)).join("L")}"/>`;
   }
 
   // ---- взаємодія ----
@@ -204,8 +275,20 @@ export function mountMap(el, opts = {}) {
 
   const onDown = (e) => {
     if (e.target.closest(".map__tools") || e.target.closest(".map__attr")) return;
-    const spot = e.target.closest(".map__spot");
     pendingFocus = null;
+    if (o.edit) {
+      const h = e.target.closest(".map__h");
+      if (h) {
+        let i = +h.dataset.i;
+        if (h.dataset.m != null) { i = +h.dataset.m + 1; const q = toPct(local(e)); o.edit.shape.splice(i, 0, [q.x, q.y]); renderEdit(); }
+        drag = { vertex: i }; moved = false; el.setPointerCapture(e.pointerId); return;
+      }
+      if (o.edit.mode === "pencil" && e.button === 0) {
+        const p = local(e);
+        drag = { stroke: [toStagePct(p)], last: p }; moved = false; el.setPointerCapture(e.pointerId); return;
+      }
+    }
+    const spot = e.target.closest(".map__spot") || e.target.closest(".map__shape[data-id]");
     drag = { p: local(e), tx, ty, spot: o.editable && spot ? spot.dataset.id : null };
     moved = false; el.setPointerCapture(e.pointerId);
   };
@@ -213,6 +296,13 @@ export function mountMap(el, opts = {}) {
     const p = local(e);
     coords.textContent = coordText(toPct(p));
     if (!drag) return;
+    if (drag.stroke) {
+      if (Math.hypot(p.x - drag.last.x, p.y - drag.last.y) >= 3) { drag.stroke.push(toStagePct(p)); drag.last = p; strokePreview(drag.stroke); }
+      return;
+    }
+    if (drag.vertex != null) {
+      const q = toPct(p); o.edit.shape[drag.vertex] = [q.x, q.y]; moved = true; renderEdit(); return;
+    }
     const dx = p.x - drag.p.x, dy = p.y - drag.p.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
     if (!moved) return;
@@ -229,9 +319,23 @@ export function mountMap(el, opts = {}) {
     el.classList.remove("dragging");
     const d = drag; drag = null;
     if (!d) return;
+    if (d.stroke) {
+      // лінія олівця → спрощений контур (точність ~2,5 px екрана)
+      const eps = 2.5 / (scale * 10);
+      let pts = simplifyClosed(d.stroke.map((q) => [q.x, q.y]), eps);
+      if (pts.length > 3 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < eps * 2) pts.pop();
+      if (pts.length >= 3) {
+        while (pts.length > 300) pts = pts.filter((_, i) => i % 2 === 0);
+        o.edit.shape = pts.map(([x, y]) => { const c = unproject({ x, y }, style); return [+(+c.x).toFixed(3), +(+c.y).toFixed(3)]; });
+        o.edit.onChange?.(o.edit.shape);
+      }
+      renderEdit(); return;
+    }
+    if (d.vertex != null) { if (moved) o.edit.onChange?.(o.edit.shape); return; }
+    if (o.edit && o.edit.mode !== "view") return;
     if (d.spot && moved && d.pos) { o.onMove?.(d.spot, d.pos); return; }
     if (moved) return;
-    const spot = e.target.closest(".map__spot");
+    const spot = e.target.closest(".map__spot") || e.target.closest(".map__shape[data-id]");
     if (spot) { o.onSelect?.(spot.dataset.id); return; }
     if (o.editable && o.onPlace) o.onPlace(toPct(local(e)));
   };
@@ -240,6 +344,11 @@ export function mountMap(el, opts = {}) {
   el.addEventListener("pointermove", onMove);
   el.addEventListener("pointerup", onUp);
   el.addEventListener("wheel", onWheel, { passive: false });
+  el.addEventListener("dblclick", (e) => {
+    const h = e.target.closest(".map__h:not(.mid)");
+    if (!h || !o.edit || o.edit.shape.length <= 3) return;
+    o.edit.shape.splice(+h.dataset.i, 1); renderEdit(); o.edit.onChange?.(o.edit.shape);
+  });
   el.querySelector(".map__tools").addEventListener("click", (e) => {
     const z = e.target.dataset.z; if (z == null) return;
     const r = el.getBoundingClientRect();
@@ -258,13 +367,28 @@ export function mountMap(el, opts = {}) {
 
   const api = {
     redraw(next = {}) { const restyle = !!next.restyle; o = { ...o, ...next }; draw(); if (restyle) fit(); },
-    focus(id, zoom = 3) {
+    focus(id, zoom = 3, animate = false) {
       pendingFocus = [id, zoom];
       const s = getDb().spots.find((x) => x.id === id); if (!s) return;
-      const q = project(s, style);
       const r = el.getBoundingClientRect();
-      scale = base * zoom; tx = r.width / 2 - (q.x / 100) * W * scale; ty = r.height / 2 - (q.y / 100) * H * scale; apply();
+      const shape = (o.edit && o.edit.id === id && o.edit.shape?.length >= 3) ? o.edit.shape : hasShape(s) ? s.shape : null;
+      if (shape) {
+        // вписати контур у вікно з полями
+        const pts = shape.map((pt) => project({ x: pt[0], y: pt[1] }, style));
+        const xs = pts.map((q) => q.x * 10), ys = pts.map((q) => q.y * 10);
+        const bw = Math.max(Math.max(...xs) - Math.min(...xs), 4), bh = Math.max(Math.max(...ys) - Math.min(...ys), 4);
+        scale = Math.min(r.width / (bw * 1.6), r.height / (bh * 1.6), base * 32);
+        const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+        tx = r.width / 2 - cx * scale; ty = r.height / 2 - cy * scale;
+      } else {
+        const q = project(s, style);
+        scale = base * zoom; tx = r.width / 2 - (q.x / 100) * W * scale; ty = r.height / 2 - (q.y / 100) * H * scale;
+      }
+      if (animate) { stage.style.transition = "transform .55s cubic-bezier(.2,.7,.2,1)"; setTimeout(() => { stage.style.transition = ""; scheduleTiles(); }, 600); }
+      apply();
     },
+    fit() { pendingFocus = null; fit(); },
+    center() { const r = el.getBoundingClientRect(); return toPct({ x: r.width / 2, y: r.height / 2 }); },
     destroy() { ro.disconnect(); if (tilesRaf) cancelAnimationFrame(tilesRaf); },
   };
   return api;

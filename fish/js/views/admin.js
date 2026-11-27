@@ -117,11 +117,16 @@ export function render(root) {
     $("#demo", root).onclick = (e) => {
       const users = Object.keys(db.members || {}); if (!users.length) return;
       const out = [];
+      const pick = (a) => a[Math.floor(Math.random() * a.length)];
+      const demoRig = (f) => {
+        const r = {}; for (const t of ["rod", "reel", "line", "hook", "weight"]) { const g = db.gear.filter((x) => x.type === t && x.level <= Math.max(f.level, 1) + 2); if (g.length) r[t] = pick(g).id; }
+        if (f.baits?.length) r.bait = pick(f.baits); return r;
+      };
       for (let i = 0; i < 40; i++) {
         const spot = db.spots[Math.floor(Math.random() * db.spots.length)];
         const f = db.fish.find((x) => x.id === spot?.fish?.[Math.floor(Math.random() * spot.fish.length)]?.id); if (!f) continue;
         const qty = 1 + Math.floor(Math.random() * 8);
-        out.push({ userId: users[Math.floor(Math.random() * users.length)], fishId: f.id, spotId: spot.id, qty, total: Math.round(f.price * qty * (0.85 + Math.random() * 0.3)), weight: +(f.wMin + Math.random() * (f.wMax - f.wMin)).toFixed(2), ts: Date.now() - Math.floor(Math.random() * 12 * 864e5) });
+        out.push({ userId: users[Math.floor(Math.random() * users.length)], fishId: f.id, spotId: spot.id, qty, total: Math.round(f.price * qty * (0.85 + Math.random() * 0.3)), weight: +(f.wMin + Math.random() * (f.wMax - f.wMin)).toFixed(2), rig: demoRig(f), ts: Date.now() - Math.floor(Math.random() * 12 * 864e5) });
       }
       busy(e.target, () => addCatches(out), `Додано ${out.length} демо-записів`);
     };

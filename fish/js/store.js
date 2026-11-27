@@ -3,7 +3,7 @@
 // і перезавантажуємо стан із сервера.
 //  • На сайті: https://auth.family-castro.com/fish/* (Worker ng-castro-auth, база D1).
 //  • Локально: те саме ядро API (api-core.js) прямо в браузері, сховище — localStorage.
-import { createFishApi } from "./api-core.js";
+import { createFishApi } from "./api-core.js?v=9";
 import { localFishStore } from "./local-backend.js";
 import { DEV_USERS } from "./seed.js";
 

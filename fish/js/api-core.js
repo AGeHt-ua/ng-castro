@@ -7,7 +7,7 @@ import { SEED } from "./seed.js";
 export const KINDS = ["fish", "baits", "gear", "spots", "tours"];
 const ROLES = ["member", "elder", "leader"];
 const RANK = { member: 1, elder: 2, leader: 3 };
-const MAX_ITEM_BYTES = 8000;
+const MAX_ITEM_BYTES = 16000;
 const MAX_CATCHES = 20000;
 
 class ApiError extends Error { constructor(status, code) { super(code); this.status = status; } }
@@ -34,6 +34,9 @@ const CLEAN = {
   spots: (x) => ({
     name: str(x.name, 60) || fail(400, "name_required"), water: x.water === "salt" ? "salt" : "fresh", level: numIn(x.level, 1, 99, 1),
     depth: str(x.depth, 30), x: numIn(x.x, -50, 150, 50), y: numIn(x.y, -50, 150, 50), r: numIn(x.r, 1, 20, 4), note: str(x.note, 200),
+    desc: str(x.desc, 1000),
+    // контур водойми: до 400 точок у канонічних %
+    shape: Array.isArray(x.shape) ? x.shape.slice(0, 400).filter((p) => Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(+v))).map((p) => [numIn(p[0], -50, 150), numIn(p[1], -50, 150)]) : [],
     fish: Array.isArray(x.fish) ? x.fish.filter((f) => idOk(f?.id)).slice(0, 30).map((f) => ({ id: f.id, share: numIn(f.share, 0, 100) })) : [],
   }),
   tours: (x) => {
@@ -59,12 +62,20 @@ const SETTINGS_CLEAN = {
   maxLevel: (v) => numIn(v, 1, 50, 15),
 };
 
+// Оснащення, на яке зловили: id предметів по слотах (вудка, котушка, волосінь, гачок, грузило, наживка).
+export const RIG_SLOTS = ["rod", "reel", "line", "hook", "weight", "bait"];
+function cleanRig(r) {
+  const out = {};
+  if (r && typeof r === "object") for (const k of RIG_SLOTS) if (idOk(r[k])) out[k] = r[k];
+  return out;
+}
+
 function cleanCatch(x, user, now) {
   const qty = Math.round(numIn(x.qty, 1, 1000, 1));
   return {
     id: idOk(x.id) ? x.id : newId(), userId: user.id, userName: str(user.name, 60),
     fishId: idOk(x.fishId) ? x.fishId : fail(400, "fish_required"), spotId: idOk(x.spotId) ? x.spotId : null,
-    qty, total: Math.round(numIn(x.total, 0, 1e9)), weight: numIn(x.weight, 0, 1e4), note: str(x.note, 120),
+    qty, total: Math.round(numIn(x.total, 0, 1e9)), weight: numIn(x.weight, 0, 1e4), note: str(x.note, 120), rig: cleanRig(x.rig),
     ts: Math.min(numIn(x.ts, 0, 9e15, now) || now, now),
   };
 }

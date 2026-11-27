@@ -1,22 +1,14 @@
 import { initAuth, user, role, can, login, logout, ROLE_NAMES, IS_LOCAL } from "./auth.js";
 import { getDb, onChange, initTransport, loadState, errorText } from "./store.js";
 import { esc, avatar, $, $$, modal, icon, timeLeft, toast } from "./ui.js";
-import { activeTour, tourStatus } from "./calc.js";
 
 // Розділи. need — мінімальна роль; group — випадаюче меню.
 const ROUTES = [
-  { id: "now", title: "Де клює", icon: "🎯", load: () => import("./views/now.js") },
-  { id: "map", title: "Карта", icon: "🗺️", load: () => import("./views/map.js") },
-  { id: "builder", title: "Конструктор", icon: "🎣", group: "Інструменти", load: () => import("./views/builder.js") },
-  { id: "trainer", title: "Тренажер", icon: "⏱️", group: "Інструменти", load: () => import("./views/trainer.js") },
-  { id: "log", title: "Мій улов", icon: "🧾", group: "Облік", load: () => import("./views/log.js") },
-  { id: "family", title: "Рейтинг сім'ї", icon: "🏆", group: "Облік", load: () => import("./views/family.js") },
-  { id: "fish", title: "Риба", icon: "🐟", group: "Каталог", load: () => import("./views/catalog.js") },
-  { id: "gear", title: "Снасті та наживка", icon: "🪝", group: "Каталог", load: () => import("./views/gear.js") },
-  { id: "spots", title: "Місця лову", icon: "📍", group: "Каталог", load: () => import("./views/spots.js") },
-  { id: "tour", title: "Турніри", icon: "🏁", group: "Каталог", load: () => import("./views/tour.js") },
+  { id: "map", title: "Карта водойм", icon: "🗺️", load: () => import("./views/map.js") },
+  { id: "log", title: "Мої записи", icon: "🧾", load: () => import("./views/log.js") },
+  { id: "fish", title: "Риба", icon: "🐟", group: "Довідник", need: "elder", load: () => import("./views/catalog.js") },
+  { id: "gear", title: "Снасті та наживка", icon: "🪝", group: "Довідник", need: "elder", load: () => import("./views/gear.js") },
   { id: "admin", title: "Адмінка", icon: "⚙️", need: "leader", load: () => import("./views/admin.js") },
-  { id: "spot", title: "Водойма", icon: "📍", hidden: true, load: () => import("./views/spot.js") },
   { id: "profile", title: "Мій профіль", icon: "👤", hidden: true, load: () => import("./views/profile.js") },
 ];
 
@@ -25,7 +17,7 @@ let cleanup = null;
 
 function renderNav() {
   const nav = $("#nav");
-  const cur = location.hash.slice(1).split("?")[0] || "now";
+  const cur = location.hash.slice(1).split("?")[0] || "map";
   const groups = new Map();
   let html = "";
   for (const r of ROUTES) {
@@ -53,7 +45,7 @@ function renderUser() {
   const r = role();
   box.innerHTML = `<button class="user__btn" id="userBtn">${avatar(u)}<span class="user__name">${esc(u.name)}</span><span class="role role--${r}">${ROLE_NAMES[r]}</span></button>
     <div class="dd__menu" id="userMenu" style="right:0;left:auto">
-      <a href="#profile">👤 Мій профіль</a><a href="#log">🧾 Мій улов</a>
+      <a href="#profile">👤 Мій профіль</a><a href="#log">🧾 Мої записи</a>
       ${IS_LOCAL ? "" : `<a href="#" id="logoutBtn">↩ Вийти</a>`}
     </div>`;
   const menu = $("#userMenu");
@@ -61,18 +53,9 @@ function renderUser() {
   $("#logoutBtn")?.addEventListener("click", (e) => { e.preventDefault(); logout(); });
 }
 
-function renderTourPill() {
-  const pill = $("#tourPill"); const t = activeTour();
-  if (!t) { pill.classList.add("hidden"); return; }
-  const st = tourStatus(t);
-  pill.classList.remove("hidden");
-  pill.innerHTML = `<b>${esc(t.title)}</b><small>${st === "live" ? "ще " + timeLeft(t.end - Date.now()) : "старт через " + timeLeft(t.start - Date.now())}</small>`;
-  pill.onclick = () => (location.hash = "#tour");
-}
-
 async function route() {
   const [id, query] = location.hash.slice(1).split("?");
-  const r = ROUTES.find((x) => x.id === (id || "now")) || ROUTES[0];
+  const r = ROUTES.find((x) => x.id === (id || "map")) || ROUTES[0];
   renderNav();
   $("#nav").classList.remove("open");
   if (cleanup) { try { cleanup(); } catch {} cleanup = null; }
@@ -114,7 +97,7 @@ function openPalette() {
   const items = [
     ...ROUTES.filter((r) => !r.need || can(r.need)).map((r) => ({ t: r.title, i: r.icon, s: "Розділ", go: "#" + r.id })),
     ...db.fish.map((f) => ({ t: f.name, i: icon(f), html: true, s: "Риба · " + f.level + " рів.", go: "#fish?q=" + encodeURIComponent(f.name) })),
-    ...db.spots.map((s) => ({ t: s.name, i: "📍", s: "Місце · " + s.level + " рів.", go: "#map?spot=" + s.id })),
+    ...db.spots.map((s) => ({ t: s.name, i: "📍", s: "Місце · " + s.level + " рів.", go: "#map?w=" + s.id })),
     ...db.gear.map((g) => ({ t: g.name, i: "🪝", s: "Снасть · " + g.level + " рів.", go: "#gear" })),
   ];
   const m = modal({ title: "", body: `<input class="input" placeholder="Риба, місце, снасть, розділ…" id="palQ"><div class="palette__list" id="palList"></div>` });
@@ -151,8 +134,7 @@ document.addEventListener("click", () => { $$(".dd.open").forEach((x) => x.class
     try { await loadState(); } catch (e) { bootError = e; console.warn("fish state", e); }
   }
   renderUser();
-  if (getDb()) { renderTourPill(); setInterval(renderTourPill, 30000); }
-  onChange(() => { renderTourPill(); renderNav(); renderUser(); });
+  onChange(() => { renderNav(); renderUser(); });
   window.addEventListener("fish-error", (e) => toast(e.detail, false));
   window.addEventListener("fish-reloaded", () => route());
   $("#paletteBtn").onclick = () => getDb() && openPalette();

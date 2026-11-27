@@ -8,7 +8,7 @@ export function d1FishStore(db) {
   const all = async (sql, ...args) => (await db.prepare(sql).bind(...args).all()).results || [];
   const run = (sql, ...args) => db.prepare(sql).bind(...args).run();
   const now = () => Date.now();
-  const rowToCatch = (r) => ({ id: r.id, userId: r.user_id, userName: r.user_name, fishId: r.fish_id, spotId: r.spot_id, qty: r.qty, total: r.total, weight: r.weight, note: r.note, ts: r.ts });
+  const rowToCatch = (r) => ({ id: r.id, userId: r.user_id, userName: r.user_name, fishId: r.fish_id, spotId: r.spot_id, qty: r.qty, total: r.total, weight: r.weight, note: r.note, rig: parse(r.rig, {}), ts: r.ts });
   const putCatalogStmt = (kind, item, by) => {
     const { id, ...data } = item;
     return db.prepare("INSERT INTO fish_catalog (kind, id, data, updated_by, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(kind, id) DO UPDATE SET data = excluded.data, updated_by = excluded.updated_by, updated_at = excluded.updated_at")
@@ -68,8 +68,8 @@ export function d1FishStore(db) {
       return r ? rowToCatch(r) : null;
     },
     async putCatch(c) {
-      await run("INSERT INTO fish_catches (id, user_id, user_name, fish_id, spot_id, qty, total, weight, note, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET fish_id = excluded.fish_id, spot_id = excluded.spot_id, qty = excluded.qty, total = excluded.total, weight = excluded.weight, note = excluded.note",
-        c.id, c.userId, c.userName, c.fishId, c.spotId, c.qty, c.total, c.weight, c.note, c.ts);
+      await run("INSERT INTO fish_catches (id, user_id, user_name, fish_id, spot_id, qty, total, weight, note, rig, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET fish_id = excluded.fish_id, spot_id = excluded.spot_id, qty = excluded.qty, total = excluded.total, weight = excluded.weight, note = excluded.note, rig = excluded.rig",
+        c.id, c.userId, c.userName, c.fishId, c.spotId, c.qty, c.total, c.weight, c.note, JSON.stringify(c.rig || {}), c.ts);
     },
     async delCatch(id) { await run("DELETE FROM fish_catches WHERE id = ?", id); },
     async clearCatches() { await run("DELETE FROM fish_catches"); },
