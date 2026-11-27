@@ -180,10 +180,17 @@ export function render(root, params) {
         <p class="dim" style="margin:4px 0 0">Оснастіть вудку і записуйте кожен улов — так формується статистика водойми.</p></div>
 
       <div class="h2 sec">1. Оснащення вудки</div>
+      <button class="rigcard ${ready ? "ok" : ""}" id="rig3d">
+        <span class="rigcard__i">🎣</span>
+        <span class="sp"><b>${ready ? esc(rigItem("rod", rig.rod)?.name || "") : "Оснастити вудку"}</b>
+          <small>${RIG_SLOTS.filter((k) => k !== "rod").map((k) => { const it = rigItem(k, rig[k]); return it ? esc((k === "bait" ? (it.icon || "") + " " : "") + it.name) : `<span class="red">${RIG_NAMES[k].toLowerCase()} —</span>`; }).join(" · ")}</small></span>
+        <span class="rigcard__go">3D →</span>
+      </button>
+      <details class="rigplain"><summary>Простий вибір зі списку</summary>
       <form class="rig" id="rig">${RIG_SLOTS.map((k) => {
         const list = k === "bait" ? db.baits : db.gear.filter((g) => g.type === k).sort((a, b) => a.level - b.level);
         return `<label class="f">${RIG_NAMES[k]}<select class="input" name="${k}"><option value="">— не обрано —</option>${options(list, rig[k], (x) => `${k === "bait" && x.icon ? x.icon + " " : ""}${x.name}${x.level ? ` · ${x.level} рів.` : ""}`)}</select></label>`;
-      }).join("")}</form>
+      }).join("")}</form></details>
       ${ready ? "" : `<p class="note warn">Оберіть хоча б вудку й наживку — без них запис мало що скаже про водойму.</p>`}
 
       <div class="h2 sec">2. Що зловили</div>
@@ -203,6 +210,10 @@ export function render(root, params) {
         ${mine.map((c) => catchRow(c, false)).join("")}` : `<div class="dim">Поки нічого. Закинули — чекаємо 🙂</div>`}
       <button class="btn" id="stop" style="width:100%;margin-top:14px">Завершити рибалку</button>`;
 
+    $("#rig3d", el).onclick = async () => {
+      const { openRig3D } = await import("../rig3d.js?v=4");
+      openRig3D({ spot: s, rig: pref("rig:" + s.id, null) || pref("rig", {}), onSave: (r) => { setPref("rig:" + s.id, r); setPref("rig", r); side(); } });
+    };
     const rigForm = $("#rig", el);
     rigForm.onchange = () => {
       const r = {}; for (const k of RIG_SLOTS) if (rigForm[k].value) r[k] = rigForm[k].value;

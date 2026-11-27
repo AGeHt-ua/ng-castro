@@ -328,3 +328,75 @@ table.tbl{width:100%; border-collapse:collapse; min-width:760px}
   .map-wrap .map{border-right:0}
   .panel{max-height:none}
 }
+
+/* ================= 3D-оснащення ================= */
+.rigcard{display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:12px 14px; border-radius:12px; cursor:pointer; font:inherit; color:inherit;
+  background:linear-gradient(135deg,rgba(224,24,45,.16),rgba(224,24,45,.04)); border:1px solid rgba(224,24,45,.45)}
+.rigcard.ok{background:linear-gradient(135deg,rgba(47,191,113,.16),rgba(47,191,113,.03)); border-color:rgba(47,191,113,.45)}
+.rigcard:hover{filter:brightness(1.15)}
+.rigcard__i{font-size:26px}
+.rigcard small{display:block; font-size:12px; color:var(--muted); margin-top:2px}
+.rigcard__go{font-weight:800; font-size:13px; padding:6px 10px; border-radius:8px; background:rgba(0,0,0,.35)}
+.rigplain{margin-top:8px}
+.rigplain summary{cursor:pointer; font-size:12px; color:var(--dim); margin-bottom:8px}
+
+.rig3d{position:fixed; inset:0; z-index:200; background:radial-gradient(1200px 700px at 50% 35%, #1c2a36 0%, #0b1016 55%, #06080b 100%); color:var(--text); overflow:hidden}
+.rig3d__stage{position:absolute; inset:0}
+.rig3d canvas{width:100%; height:100%; display:block; cursor:grab; touch-action:none}
+.rig3d canvas:active{cursor:grabbing}
+.rig3d__loading{position:absolute; inset:0; display:grid; place-items:center; color:var(--muted)}
+.rig3d__spots{position:absolute; inset:0; pointer-events:none}
+.r3spot{position:absolute; left:0; top:0; pointer-events:auto; display:flex; align-items:center; gap:8px; padding:6px 10px 6px 6px; border-radius:12px; cursor:pointer; font:inherit; color:inherit;
+  background:rgba(10,12,16,.82); border:1px solid rgba(255,255,255,.16); backdrop-filter:blur(6px); box-shadow:0 6px 18px rgba(0,0,0,.45); transition:opacity .2s, border-color .15s, background .15s; white-space:nowrap}
+.r3spot:hover{border-color:rgba(255,255,255,.4)}
+.r3spot.on{border-color:rgba(47,191,113,.55)}
+.r3spot:not(.on){border-style:dashed; border-color:rgba(255,209,102,.6)}
+.r3spot.focus{border-color:var(--red2); background:rgba(224,24,45,.25); border-style:solid}
+.r3spot.blocked{opacity:.45!important}
+.r3spot__i{width:34px; height:34px; display:grid; place-items:center; border-radius:9px; background:rgba(255,255,255,.07); font-size:18px}
+.r3spot__t small{display:block; font-size:10px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim)}
+.r3spot__t b{font-size:12px}
+.rig3d__top{position:absolute; left:16px; right:16px; top:16px; display:flex; justify-content:space-between; gap:16px; pointer-events:none}
+.rig3d__card{pointer-events:auto; width:min(340px,46vw); padding:12px 14px; border-radius:14px; background:rgba(10,12,16,.82); border:1px solid rgba(255,255,255,.1); backdrop-filter:blur(8px)}
+.r3h{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; font-family:var(--display); font-size:18px; letter-spacing:.03em; color:#7dff9b; margin-bottom:10px}
+.r3h small{font-family:var(--body); font-size:11px; color:var(--dim); letter-spacing:0}
+.r3h .btn{margin-left:auto}
+.r3fish{display:grid; grid-template-columns:repeat(3,1fr); gap:10px}
+.r3fish > div{display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center}
+.r3fish > div.dim{opacity:.4}
+.r3fish__i{font-size:30px; line-height:1}
+.r3fish em{font-style:normal; font-size:11px; font-weight:800; color:#7dff9b; padding:1px 6px; border:1px solid rgba(125,255,155,.5); border-radius:5px}
+.r3fish b{font-size:12px}
+.r3stat{display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid rgba(255,255,255,.06); font-size:12px}
+.r3stat span{color:var(--dim); width:92px; flex:none; text-transform:uppercase; font-size:10px; letter-spacing:.06em}
+.r3stat b{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.r3weak span{color:var(--red2)}
+.r3pw{display:flex; gap:2px}
+.r3pw u{width:9px; height:4px; border-radius:2px; background:rgba(255,255,255,.12); text-decoration:none}
+.r3pw u.on{background:var(--red2)}
+.rig3d__picker{position:absolute; right:16px; top:50%; transform:translateY(-38%); width:min(330px,calc(100vw - 32px)); max-height:56vh; overflow:auto; padding:12px; border-radius:14px; background:rgba(10,12,16,.92); border:1px solid rgba(224,24,45,.45); backdrop-filter:blur(8px); z-index:3}
+.r3items{display:flex; flex-direction:column; gap:6px}
+.r3item{display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:8px 10px; border-radius:10px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.03); color:inherit; font:inherit; cursor:pointer}
+.r3item:hover{border-color:rgba(255,255,255,.3)}
+.r3item.on{border-color:var(--green); background:rgba(47,191,113,.14)}
+.r3item small{display:block; font-size:11px; color:var(--dim)}
+.r3item__i{width:32px; height:32px; display:grid; place-items:center; border-radius:8px; background:rgba(255,255,255,.07); font-size:17px}
+.r3item--off{justify-content:center; color:var(--red2)}
+.rig3d__bar{position:absolute; left:50%; bottom:18px; transform:translateX(-50%); display:flex; align-items:center; gap:12px; width:min(560px,calc(100vw - 32px)); padding:10px 12px 10px 14px; border-radius:14px; background:rgba(10,12,16,.9); border:1px solid rgba(255,255,255,.12); backdrop-filter:blur(8px); z-index:3}
+.rig3d__bar small{display:block; font-size:12px; color:var(--muted)}
+.r3bar__i{font-size:22px}
+.r3bar__i.ok{width:30px; height:30px; display:grid; place-items:center; border-radius:50%; border:2px solid var(--green); color:var(--green); font-size:16px; font-weight:900}
+.rig3d__close{position:absolute; right:16px; bottom:22px; width:40px; height:40px; border-radius:50%; border:1px solid rgba(255,255,255,.2); background:rgba(10,12,16,.85); color:#fff; cursor:pointer; z-index:4; display:none}
+.rig3d__help{position:absolute; left:16px; bottom:24px; font-size:11px; color:var(--dim); max-width:240px}
+@media (min-width:901px){ .rig3d__close{display:block; top:auto} }
+@media (max-width:900px){
+  .rig3d__top{flex-direction:column; gap:8px; top:10px; left:10px; right:10px}
+  .rig3d__card{width:100%; padding:8px 10px}
+  .rig3d__info{display:none}
+  .r3fish__i{font-size:22px}
+  .rig3d__help{display:none}
+  .rig3d__close{display:block; top:10px; right:10px; bottom:auto}
+  .r3spot__t{display:none}
+  .r3spot{padding:4px}
+  .rig3d__picker{top:auto; bottom:90px; transform:none; max-height:42vh; right:10px}
+}
