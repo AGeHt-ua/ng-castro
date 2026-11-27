@@ -42,6 +42,8 @@ button,input,select,textarea{font:inherit;color:inherit}
   position:sticky; top:0; z-index:50; height:56px; display:flex; align-items:center; gap:18px;
   padding:0 16px; background:rgba(8,8,11,.86); backdrop-filter:blur(12px); border-bottom:1px solid var(--line);
 }
+.back{display:flex; align-items:center; gap:6px; height:34px; padding:0 12px; border-radius:8px; border:1px solid var(--line2); background:var(--card); color:var(--muted); text-decoration:none; font-weight:600; white-space:nowrap; flex:none}
+.back:hover{color:var(--text); border-color:rgba(224,24,45,.6); background:var(--redbg)}
 .brand{display:flex; align-items:center; gap:8px; text-decoration:none; white-space:nowrap}
 .brand img{width:28px; height:28px; object-fit:contain}
 .brand span{font-family:var(--display); letter-spacing:.04em; font-size:17px}
@@ -231,6 +233,8 @@ table.tbl{width:100%; border-collapse:collapse; min-width:760px}
   .g4{grid-template-columns:1fr 1fr}
   .h1{font-size:28px}
   .brand span{display:none}
+  .back span{display:none}
+  .back{padding:0 11px}
 }
 
 /* ---------- tile map (GTA V) ---------- */
