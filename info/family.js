@@ -60,27 +60,51 @@
     });
   }));
 
-  // ---------- Штаб: особняк на карті ----------
+  // ---------- Штаб: особняк на живій карті GTA 5 (/map/) ----------
+  // Ігрові координати особняка: X −30, Y 398 (провулок Джентрі, Західний Вайнвуд).
   const map = document.getElementById("fmMap");
   const mapBtn = document.querySelector("[data-map-open]");
   if (map && mapBtn) {
-    const mapImg = map.querySelector("img");
+    const gtaEl = document.getElementById("fmGta");
     const zoomBtn = map.querySelector(".fm-map__zoom");
-    const view = map.querySelector(".fm-map__view");
     const closeBtn = map.querySelector(".fm-map__close");
-    let mapFocus = null;
-    const setZoom = (on) => {
-      map.classList.toggle("is-zoomed", on);
+    const CALIB = { ax: 13.45, ay: 3.44, aX: -4000, aY: 8000, bx: 78.2, by: 99.53, bX: 4000, bY: -4000 };
+    const HQ = { X: -30, Y: 398 };
+    // ігрові X/Y → «канонічні %» карти
+    const hqPct = {
+      x: CALIB.ax + ((HQ.X - CALIB.aX) * (CALIB.bx - CALIB.ax)) / (CALIB.bX - CALIB.aX),
+      y: CALIB.ay + ((HQ.Y - CALIB.aY) * (CALIB.by - CALIB.ay)) / (CALIB.bY - CALIB.aY),
+    };
+    const DB = { settings: { mapStyle: "dark", mapCalib: CALIB }, spots: [{ id: "hq", name: "Family Castro", water: "hq", r: 4, x: hqPct.x, y: hqPct.y }] };
+    const NEAR = 5, FAR = 12;
+    let gta = null, zoomed = false, mapFocus = null;
+
+    const setZoom = (on, animate = true) => {
+      zoomed = on;
       zoomBtn.setAttribute("aria-pressed", String(on));
       zoomBtn.textContent = on ? "↺ Віддалити" : "🔍 Наблизити";
+      gta?.focus("hq", on ? FAR : NEAR, animate);
     };
-    const openMap = () => {
+    const ensureMap = async () => {
+      if (gta) return gta;
+      const mod = await import("/map/map.js?v=1");
+      mod.configureMap({ getDb: () => DB, pref: (k, d) => d });
+      gta = mod.mountMap(gtaEl, { selected: "hq", labels: true });
+      return gta;
+    };
+    const openMap = async () => {
       mapFocus = document.activeElement;
-      if (!mapImg.getAttribute("src")) mapImg.src = mapImg.dataset.src;
-      setZoom(false);
       map.hidden = false;
       document.body.classList.add("fm-lock");
       closeBtn.focus();
+      try {
+        await ensureMap();
+        // спершу вся карта, потім «підлітаємо» до особняка
+        gta.fit();
+        requestAnimationFrame(() => setTimeout(() => setZoom(false, true), 250));
+      } catch (e) {
+        gtaEl.innerHTML = '<p class="fm-map__err">Не вдалося завантажити карту. Спробуйте ще раз.</p>';
+      }
     };
     const closeMap = () => {
       map.hidden = true;
@@ -89,8 +113,7 @@
     };
     mapBtn.addEventListener("click", openMap);
     closeBtn.addEventListener("click", closeMap);
-    zoomBtn.addEventListener("click", () => setZoom(!map.classList.contains("is-zoomed")));
-    view.addEventListener("click", () => setZoom(!map.classList.contains("is-zoomed")));
+    zoomBtn.addEventListener("click", () => setZoom(!zoomed));
     map.addEventListener("click", (e) => { if (e.target === map) closeMap(); });
     document.addEventListener("keydown", (e) => { if (!map.hidden && e.key === "Escape") closeMap(); });
   }

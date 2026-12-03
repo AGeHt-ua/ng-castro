@@ -335,10 +335,38 @@ body.fm-lock{ overflow:hidden; }
 /* Вікно з картою */
 .fm-map__view{
   position:relative; overflow:hidden; min-height:0;
-  display:grid; place-items:center; background:#151515;
-  cursor:zoom-in;
+  height:min(calc(100svh - 230px), 720px); background:#384951;
 }
-.fm-map.is-zoomed .fm-map__view{ cursor:zoom-out; }
+/* жива карта GTA 5 (/map/map.js) */
+.fm-map__gta{ position:absolute; inset:0; }
+.fm-map__gta.map{ border:0; border-radius:0; background:#384951; }
+.fm-map__err{ position:absolute; inset:0; display:grid; place-items:center; margin:0; color:var(--c-muted); }
+.fm-map .map__coords{ display:none; }
+.fm-map .map__tools{ top:14px; right:14px; z-index:4; }
+.fm-map .map__tools button{ width:36px; height:36px; border-radius:0; border-color:rgba(255,255,255,.16); background:rgba(8,8,10,.85); color:#fff; font-size:17px; }
+.fm-map .map__tools button:hover{ background:var(--c-red); border-color:var(--c-red); }
+.fm-map .map__attr{ z-index:4; }
+/* мітка особняка: радар + табличка */
+.fm-map .map__spot.hq{ pointer-events:none; }
+.fm-map .map__spot.hq .map__dot{
+  position:relative; width:52px!important; height:52px!important; border-radius:50%;
+  background:rgba(224,24,45,.12); border:2px solid var(--c-red-hot);
+  box-shadow:0 0 0 4px rgba(224,24,45,.25), 0 0 30px rgba(255,42,61,.8), inset 0 0 18px rgba(255,42,61,.5);
+}
+.fm-map .map__spot.hq .map__dot::before, .fm-map .map__spot.hq .map__dot::after{
+  content:""; position:absolute; left:50%; top:50%; width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%;
+  border:2px solid rgba(255,42,61,.9); opacity:0; animation:fmMapPing 2.4s cubic-bezier(.2,.7,.2,1) infinite;
+}
+.fm-map .map__spot.hq .map__dot::after{ animation-delay:1.2s; }
+.fm-map .map__spot.hq .map__label{
+  position:absolute; left:calc(50% + 36px); bottom:calc(50% + 30px);
+  padding:9px 14px 10px; white-space:nowrap; border-radius:0;
+  background:rgba(8,8,10,.9); border:1px solid rgba(255,42,61,.7); border-left:3px solid var(--c-red);
+  font:400 18px/1 var(--c-display); letter-spacing:.06em; text-transform:uppercase; color:#fff;
+  box-shadow:0 10px 30px rgba(0,0,0,.5); animation:fmMapTagIn .6s .9s cubic-bezier(.2,.7,.2,1) both;
+}
+.fm-map .map__spot.hq .map__label::before{ content:"Особняк"; display:block; margin-bottom:5px; font:800 9px/1 var(--c-body); letter-spacing:.3em; color:var(--c-red-hot); }
+@keyframes fmMapTagIn{ from{ opacity:0; transform:translateX(20px); } }
 .fm-map__stage{
   position:relative; width:100%; max-height:calc(100svh - 250px); aspect-ratio:1450 / 1289;
   margin:0 auto;
@@ -394,7 +422,7 @@ body.fm-lock{ overflow:hidden; }
 .fm-map__cross{ position:absolute; z-index:1; pointer-events:none; background:rgba(255,42,61,.35); }
 .fm-map__cross--x{ left:0; right:0; top:var(--y); height:1px; animation:fmMapCrossX 1s .3s cubic-bezier(.2,.7,.2,1) both; }
 .fm-map__cross--y{ top:0; bottom:0; left:var(--x); width:1px; animation:fmMapCrossY 1s .3s cubic-bezier(.2,.7,.2,1) both; }
-.fm-map.is-zoomed .fm-map__cross{ opacity:0; transition:opacity .3s; }
+.fm-map__view:active .fm-map__cross{ opacity:0; transition:opacity .3s; }
 .fm-map__scan{
   position:absolute; left:0; right:0; height:120px; top:-120px; z-index:1; pointer-events:none;
   background:linear-gradient(180deg, transparent, rgba(255,42,61,.12) 70%, rgba(255,42,61,.35));
@@ -430,9 +458,8 @@ body.fm-lock{ overflow:hidden; }
   .fm-map{ padding:8px; }
   .fm-map__title{ display:none; }
   .fm-map__live{ margin-right:auto; }
-  .fm-map__stage{ max-height:calc(100svh - 290px); }
-  @supports (height:1svh){ .fm-map__stage{ width:min(100%, calc((100svh - 290px) * 1450 / 1289)); } }
-  .fm-map__tag{ font-size:14px; transform:translate(26px, -64px); }
+  .fm-map__view{ height:calc(100svh - 260px); }
+  .fm-map .map__spot.hq .map__label{ font-size:14px; left:calc(50% + 26px); }
   .fm-map__coords{ display:none; }
   .fm-map__zoom{ margin-left:auto; }
   .fm-map__addr b{ font-size:20px; }

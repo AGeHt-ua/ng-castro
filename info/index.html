@@ -21,7 +21,8 @@
   <link rel="stylesheet" href="/auth.css?v=20260926b">
   <link rel="stylesheet" href="/profile.css?v=20261116">
   <link rel="stylesheet" href="/castro.css?v=20260926h">
-  <link rel="stylesheet" href="/info/family.css?v=20261117">
+  <link rel="stylesheet" href="/map/map.css?v=1">
+  <link rel="stylesheet" href="/info/family.css?v=20261203">
   <link rel="stylesheet" href="/page-transition.css?v=20260926">
   <link rel="stylesheet" href="/cursor.css?v=20260926">
   <link rel="stylesheet" href="/screen-scale.css?v=20260926">
@@ -494,12 +495,8 @@
       <span class="fm-map__title">Штаб <b>CASTRO</b></span>
       <button class="fm-map__close" type="button" aria-label="Закрити">✕</button>
     </header>
-    <div class="fm-map__view" style="--x:51.17%; --y:55.8%">
-      <div class="fm-map__stage">
-        <img alt="Особняк Family Castro на карті — провулок Джентрі, Західний Вайнвуд" data-src="/assets/mansion-map.webp?v=2" width="1450" height="1289">
-        <span class="fm-map__pin" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
-        <span class="fm-map__tag" aria-hidden="true"><small>Особняк</small>Family Castro</span>
-      </div>
+    <div class="fm-map__view" style="--x:50%; --y:50%">
+      <div class="fm-map__gta" id="fmGta" aria-label="Карта GTA 5: особняк Family Castro — провулок Джентрі, Західний Вайнвуд"></div>
       <span class="fm-map__cross fm-map__cross--x" aria-hidden="true"></span>
       <span class="fm-map__cross fm-map__cross--y" aria-hidden="true"></span>
       <span class="fm-map__scan" aria-hidden="true"></span>
@@ -507,7 +504,7 @@
     </div>
     <footer class="fm-map__foot">
       <div class="fm-map__addr"><small>Західний Вайнвуд</small><b>Провулок Джентрі</b></div>
-      <div class="fm-map__coords" aria-hidden="true">X <span>51.17</span> • Y <span>55.80</span></div>
+      <div class="fm-map__coords" aria-hidden="true">X <span>−30</span> • Y <span>398</span></div>
       <button class="cbtn cbtn--red fm-map__zoom" type="button" aria-pressed="false">🔍 Наблизити</button>
     </footer>
   </div>
@@ -534,7 +531,7 @@
 <script src="/auth.js?v=20260926" defer></script>
 <script src="/profile.js?v=20261116" defer></script>
 <script src="/castro.js?v=20260926f"></script>
-<script src="/info/family.js?v=20261117"></script>
+<script src="/info/family.js?v=20261203"></script>
 <script src="/cursor.js?v=20260926"></script>
 </body>
 </html>
