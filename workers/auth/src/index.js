@@ -107,6 +107,27 @@ const safeReturnUrl = (value, env) => {
   }
 };
 
+// CASTRO CONTROL signs its user in here without a second Discord login: the app's own auth Worker
+// (auth.family-castro.fun) issues a ticket for the Discord user signed in to the app, HMAC-signed with
+// the shared APP_BRIDGE_SECRET, valid for a minute and good for one use.
+const APP_TICKET_MAX_AGE_MS = 2 * 60 * 1000;
+
+const verifyAppTicket = async (env, ticket) => {
+  if (!env.APP_BRIDGE_SECRET) return null;
+  const [payload, signature] = String(ticket || "").split(".");
+  if (!payload || !signature || payload.length > 2048) return null;
+  let received;
+  try { received = base64UrlDecode(signature); } catch { return null; }
+  if (!constantTimeEqual(await hmac(env.APP_BRIDGE_SECRET, payload), received)) return null;
+  let data;
+  try { data = JSON.parse(new TextDecoder().decode(base64UrlDecode(payload))); } catch { return null; }
+  const now = Date.now();
+  const exp = Number(data?.exp);
+  if (data?.v !== 1 || !(exp > now) || exp - now > APP_TICKET_MAX_AGE_MS) return null;
+  if (!/^\d{5,25}$/.test(String(data.id || "")) || !/^[A-Za-z0-9_-]{16,64}$/.test(String(data.nonce || ""))) return null;
+  return data;
+};
+
 const getSession = async (request, env) => {
   const sessionId = readCookie(request, SESSION_COOKIE);
   if (!sessionId || !/^[A-Za-z0-9_-]{20,200}$/.test(sessionId)) return null;
@@ -320,6 +341,22 @@ export default {
       const user = publicUser(discordUser);
       await env.SESSIONS.put(`session:${sessionId}`, JSON.stringify(user), { expirationTtl: SESSION_TTL_SECONDS });
       return new Response(null, { status: 302, headers: { Location: state.returnUrl, "Set-Cookie": sessionCookie(env, sessionId, SESSION_TTL_SECONDS), "Cache-Control": "no-store" } });
+    }
+
+    if (request.method === "GET" && url.pathname === "/auth/app") {
+      // The CASTRO CONTROL tablet: an app ticket becomes a normal site session, then on to the page.
+      const returnUrl = safeReturnUrl(url.searchParams.get("return"), env);
+      const ticket = await verifyAppTicket(env, url.searchParams.get("ticket"));
+      const nonceKey = ticket ? `app-ticket:${ticket.nonce}` : null;
+      if (!ticket || await env.SESSIONS.get(nonceKey)) {
+        // Expired or used: the page as usual, its own «Увійти через Discord» still works.
+        return new Response(null, { status: 302, headers: { Location: returnUrl, "Cache-Control": "no-store" } });
+      }
+      await env.SESSIONS.put(nonceKey, "1", { expirationTtl: 300 });
+      const sessionId = randomToken(32);
+      const user = publicUser({ id: ticket.id, username: ticket.username, global_name: ticket.name, avatar: ticket.avatar });
+      await env.SESSIONS.put(`session:${sessionId}`, JSON.stringify(user), { expirationTtl: SESSION_TTL_SECONDS });
+      return new Response(null, { status: 302, headers: { Location: returnUrl, "Set-Cookie": sessionCookie(env, sessionId, SESSION_TTL_SECONDS), "Cache-Control": "no-store" } });
     }
 
     if (request.method === "GET" && url.pathname === "/auth/me") {
