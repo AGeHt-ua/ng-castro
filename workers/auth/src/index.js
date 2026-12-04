@@ -128,8 +128,28 @@ const verifyAppTicket = async (env, ticket) => {
   return data;
 };
 
+// The site sends its cookie; CASTRO CONTROL (its «Сім'я» page) sends the same session id as a Bearer
+// token. Browsers can't add that header cross-site: CORS allows only Content-Type.
+const bearerSession = (request) => {
+  const header = request.headers.get("Authorization") || "";
+  return header.startsWith("Bearer ") ? header.slice(7).trim() : null;
+};
+
+// A valid unused app ticket → a new site session ({ sessionId, user }), or null.
+const redeemAppTicket = async (env, raw) => {
+  const ticket = await verifyAppTicket(env, raw);
+  if (!ticket) return null;
+  const nonceKey = `app-ticket:${ticket.nonce}`;
+  if (await env.SESSIONS.get(nonceKey)) return null;
+  await env.SESSIONS.put(nonceKey, "1", { expirationTtl: 300 });
+  const sessionId = randomToken(32);
+  const user = publicUser({ id: ticket.id, username: ticket.username, global_name: ticket.name, avatar: ticket.avatar });
+  await env.SESSIONS.put(`session:${sessionId}`, JSON.stringify(user), { expirationTtl: SESSION_TTL_SECONDS });
+  return { sessionId, user };
+};
+
 const getSession = async (request, env) => {
-  const sessionId = readCookie(request, SESSION_COOKIE);
+  const sessionId = readCookie(request, SESSION_COOKIE) || bearerSession(request);
   if (!sessionId || !/^[A-Za-z0-9_-]{20,200}$/.test(sessionId)) return null;
   const session = await env.SESSIONS.get(`session:${sessionId}`, "json");
   return session?.id ? { sessionId, user: session } : null;
@@ -346,17 +366,21 @@ export default {
     if (request.method === "GET" && url.pathname === "/auth/app") {
       // The CASTRO CONTROL tablet: an app ticket becomes a normal site session, then on to the page.
       const returnUrl = safeReturnUrl(url.searchParams.get("return"), env);
-      const ticket = await verifyAppTicket(env, url.searchParams.get("ticket"));
-      const nonceKey = ticket ? `app-ticket:${ticket.nonce}` : null;
-      if (!ticket || await env.SESSIONS.get(nonceKey)) {
+      const redeemed = await redeemAppTicket(env, url.searchParams.get("ticket"));
+      if (!redeemed) {
         // Expired or used: the page as usual, its own «Увійти через Discord» still works.
         return new Response(null, { status: 302, headers: { Location: returnUrl, "Cache-Control": "no-store" } });
       }
-      await env.SESSIONS.put(nonceKey, "1", { expirationTtl: 300 });
-      const sessionId = randomToken(32);
-      const user = publicUser({ id: ticket.id, username: ticket.username, global_name: ticket.name, avatar: ticket.avatar });
-      await env.SESSIONS.put(`session:${sessionId}`, JSON.stringify(user), { expirationTtl: SESSION_TTL_SECONDS });
-      return new Response(null, { status: 302, headers: { Location: returnUrl, "Set-Cookie": sessionCookie(env, sessionId, SESSION_TTL_SECONDS), "Cache-Control": "no-store" } });
+      return new Response(null, { status: 302, headers: { Location: returnUrl, "Set-Cookie": sessionCookie(env, redeemed.sessionId, SESSION_TTL_SECONDS), "Cache-Control": "no-store" } });
+    }
+
+    if (request.method === "POST" && url.pathname === "/auth/app/session") {
+      // CASTRO CONTROL's «Сім'я» page: the same ticket, a session id to send as a Bearer token.
+      let body;
+      try { body = await request.json(); } catch { body = null; }
+      const redeemed = await redeemAppTicket(env, body?.ticket);
+      if (!redeemed) return json(request, env, { ok: false, error: "invalid_ticket" }, 401);
+      return json(request, env, { ok: true, session: redeemed.sessionId, user: redeemed.user, expires_in: SESSION_TTL_SECONDS });
     }
 
     if (request.method === "GET" && url.pathname === "/auth/me") {
