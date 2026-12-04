@@ -48,13 +48,13 @@ export function d1ContractsStore(db) {
     },
     async wallet(userId) {
       await ensureLedger();
-      const sum = await first("SELECT COALESCE(SUM(amount), 0) AS balance, COALESCE(SUM(CASE WHEN kind = 'contract' THEN amount ELSE 0 END), 0) AS earned FROM ct_ledger WHERE user_id = ?", userId);
+      const sum = await first("SELECT COALESCE(SUM(amount), 0) AS balance, COALESCE(SUM(CASE WHEN kind IN ('contract', 'invite') THEN amount ELSE 0 END), 0) AS earned FROM ct_ledger WHERE user_id = ?", userId);
       const history = (await all("SELECT amount, kind, note, ts FROM ct_ledger WHERE user_id = ? ORDER BY ts DESC, id DESC LIMIT 30", userId));
       return { balance: Number(sum?.balance) || 0, earned: Number(sum?.earned) || 0, history };
     },
     async top(limit) {
       await ensureLedger();
-      return (await all(`SELECT user_id AS id, MAX(user_name) AS name, SUM(amount) AS earned FROM ct_ledger WHERE kind = 'contract'
+      return (await all(`SELECT user_id AS id, MAX(user_name) AS name, SUM(amount) AS earned FROM ct_ledger WHERE kind IN ('contract', 'invite')
         GROUP BY user_id HAVING earned > 0 ORDER BY earned DESC LIMIT ?`, limit)).map((r) => ({ id: r.id, name: r.name || r.id, earned: Number(r.earned) || 0 }));
     },
     async listReports({ status, userId, limit }) {
@@ -112,10 +112,60 @@ async function listMembers(env, callCabinet) {
   return membersCache.list;
 }
 
-// ---- Панель керівництва: штат з бота (ранги, відділи, активність) + гроші й звіти з D1 ----
+// ---- Панель керівництва: штат з бота (ранги, відділи, активність, запрошення) + гроші, звіти, журнал з D1 ----
+// mg_log — журнал дій керівництва (і автоматичних виплат), mg_settings — налаштування (ставки відділів).
+const MG_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS mg_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor_id TEXT NOT NULL, actor_name TEXT NOT NULL DEFAULT '',
+     action TEXT NOT NULL, target_id TEXT NOT NULL DEFAULT '', target_name TEXT NOT NULL DEFAULT '', details TEXT NOT NULL DEFAULT '{}')`,
+  "CREATE INDEX IF NOT EXISTS mg_log_ts ON mg_log (ts DESC)",
+  "CREATE INDEX IF NOT EXISTS mg_log_target ON mg_log (target_id, ts DESC)",
+  "CREATE TABLE IF NOT EXISTS mg_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+];
+let mgReady = false;
+const ensureMg = async (db) => { if (!mgReady) { await db.batch(MG_SCHEMA.map((q) => db.prepare(q))); mgReady = true; } };
 const STAFF_TTL_MS = 60 * 1000;
 const DAY_MS = 24 * 3600 * 1000;
+const MAX_AMOUNT = 10_000_000;
 let staffCache = { at: 0, data: null };
+
+async function getSetting(db, key, fallback) {
+  const r = await db.prepare("SELECT value FROM mg_settings WHERE key = ?").bind(key).first();
+  return r ? parse(r.value, fallback) : fallback;
+}
+const setSetting = (db, key, value) => db.prepare("INSERT INTO mg_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(key, JSON.stringify(value)).run();
+const addLog = (db, actor, action, target, details) => db.prepare("INSERT INTO mg_log (ts, actor_id, actor_name, action, target_id, target_name, details) VALUES (?, ?, ?, ?, ?, ?, ?)")
+  .bind(Date.now(), String(actor.id), String(actor.name || "").slice(0, 60), action, String(target?.id || ""), String(target?.name || "").slice(0, 60), JSON.stringify(details || {})).run();
+const logRow = (r) => ({ id: r.id, ts: r.ts, actor: { id: r.actor_id, name: r.actor_name }, action: r.action, target: { id: r.target_id, name: r.target_name }, details: parse(r.details, {}) });
+
+// "17.04.2026" → мс опівночі (UTC; для порівняння з датою вмикання ставки достатньо)
+const joinMs = (v) => { const m = String(v || "").match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : 0; };
+
+// Виплати за запрошення: якщо відділ запрошувача має ставку, за кожного прийнятого в сімʼю після ввімкнення ставки —
+// одноразове зарахування (ref invite:<id запрошеного>, повтор неможливий).
+async function settleInvites(db, members, rates) {
+  const rows = [];
+  for (const m of members) {
+    const rate = rates[m.dept || ""];
+    if (!rate || !(rate.amount > 0)) continue;
+    const since = Date.UTC(new Date(rate.since).getUTCFullYear(), new Date(rate.since).getUTCMonth(), new Date(rate.since).getUTCDate());
+    for (const inv of m.invites || []) {
+      if (!inv.in_family || joinMs(inv.join_date) < since) continue;
+      rows.push({ m, inv, amount: Math.trunc(rate.amount) });
+    }
+  }
+  if (!rows.length) return 0;
+  const res = await db.batch(rows.map(({ m, inv, amount }) => db.prepare("INSERT OR IGNORE INTO ct_ledger (user_id, user_name, amount, kind, ref, note, ts) VALUES (?, ?, ?, 'invite', ?, ?, ?)")
+    .bind(m.id, m.name, amount, `invite:${inv.id}`, `За запрошення: ${String(inv.name).slice(0, 60)}`, Date.now())));
+  let paid = 0;
+  for (let i = 0; i < rows.length; i++) {
+    if (!res[i]?.meta?.changes) continue;
+    paid++;
+    const { m, inv, amount } = rows[i];
+    await addLog(db, { id: "system", name: "Автоматично" }, "invite_pay", m, { amount, invitee: inv.name, invitee_id: inv.id, dept: m.dept });
+  }
+  return paid;
+}
+
 async function staffPanel(env, userId, callCabinet) {
   let bot = staffCache.data;
   if (!bot || Date.now() - staffCache.at > STAFF_TTL_MS) {
@@ -124,21 +174,83 @@ async function staffPanel(env, userId, callCabinet) {
     bot = data; staffCache = { at: Date.now(), data };
   }
   const db = env.GAME_DB;
-  const store = d1ContractsStore(db);
-  await store.wallet("-");                                   // створює ct_ledger, якщо його ще немає
+  await d1ContractsStore(db).wallet("-");                   // створює ct_ledger, якщо його ще немає
+  await ensureMg(db);
+  const rates = await getSetting(db, "invite_rates", {});
+  await settleInvites(db, bot.members || [], rates);
   const since30 = Date.now() - 30 * DAY_MS;
-  const money = new Map(((await db.prepare(`SELECT user_id, SUM(amount) AS total, SUM(CASE WHEN ts > ? THEN amount ELSE 0 END) AS d30
-    FROM ct_ledger WHERE kind = 'contract' GROUP BY user_id`).bind(since30).all()).results || []).map((r) => [String(r.user_id), r]));
+  const money = new Map(((await db.prepare(`SELECT user_id, SUM(amount) AS balance,
+      SUM(CASE WHEN kind IN ('contract', 'invite') THEN amount ELSE 0 END) AS total,
+      SUM(CASE WHEN kind IN ('contract', 'invite') AND ts > ? THEN amount ELSE 0 END) AS d30,
+      SUM(CASE WHEN kind = 'contract' THEN amount ELSE 0 END) AS contract,
+      SUM(CASE WHEN kind = 'invite' THEN amount ELSE 0 END) AS invite,
+      SUM(CASE WHEN kind NOT IN ('contract', 'invite') THEN amount ELSE 0 END) AS manual
+    FROM ct_ledger GROUP BY user_id`).bind(since30).all()).results || []).map((r) => [String(r.user_id), r]));
   const reports = new Map();
   const rows = (await db.prepare("SELECT data FROM ct_contribs WHERE ts > ? AND json_extract(data, '$.status') = 'accepted'").bind(since30).all()).results || [];
   for (const r of rows) for (const p of (parse(r.data, {}).participants || [])) reports.set(String(p.id), (reports.get(String(p.id)) || 0) + 1);
   const pending = await db.prepare("SELECT COUNT(*) AS n FROM ct_contribs WHERE json_extract(data, '$.status') = 'pending'").first();
-  const paid = await db.prepare("SELECT COALESCE(SUM(amount), 0) AS total, COALESCE(SUM(CASE WHEN ts > ? THEN amount ELSE 0 END), 0) AS d30 FROM ct_ledger WHERE kind = 'contract'").bind(since30).first();
+  const paid = await db.prepare("SELECT COALESCE(SUM(amount), 0) AS total, COALESCE(SUM(CASE WHEN ts > ? THEN amount ELSE 0 END), 0) AS d30 FROM ct_ledger WHERE kind IN ('contract', 'invite')").bind(since30).first();
   const members = (bot.members || []).map((m) => {
-    const w = money.get(String(m.id));
-    return { ...m, money: { total: Number(w?.total) || 0, d30: Number(w?.d30) || 0 }, reports30: reports.get(String(m.id)) || 0 };
+    const w = money.get(String(m.id)) || {};
+    const n = (k) => Number(w[k]) || 0;
+    return { ...m, money: { balance: n("balance"), total: n("total"), d30: n("d30"), contract: n("contract"), invite: n("invite"), manual: n("manual") }, reports30: reports.get(String(m.id)) || 0 };
   });
-  return { status: 200, data: { ...bot, members, reports: { pending: Number(pending?.n) || 0 }, paid: { total: Number(paid?.total) || 0, d30: Number(paid?.d30) || 0 } } };
+  return { status: 200, data: { ...bot, members, rates, reports: { pending: Number(pending?.n) || 0 }, paid: { total: Number(paid?.total) || 0, d30: Number(paid?.d30) || 0 } } };
+}
+
+// Деталі учасника для картки: рух по рахунку, журнал дій щодо нього, звіти за весь час.
+async function staffMember(env, id) {
+  const db = env.GAME_DB;
+  await d1ContractsStore(db).wallet("-"); await ensureMg(db);
+  const ledger = (await db.prepare("SELECT amount, kind, note, ts FROM ct_ledger WHERE user_id = ? ORDER BY ts DESC, id DESC LIMIT 50").bind(id).all()).results || [];
+  const logs = ((await db.prepare("SELECT * FROM mg_log WHERE target_id = ? ORDER BY ts DESC, id DESC LIMIT 50").bind(id).all()).results || []).map(logRow);
+  const rep = (await db.prepare("SELECT json_extract(data, '$.status') AS st, COUNT(*) AS n FROM ct_contribs WHERE user_id = ? OR data LIKE ? GROUP BY st").bind(id, `%"id":"${id}"%`).all()).results || [];
+  const by = Object.fromEntries(rep.map((r) => [r.st, Number(r.n) || 0]));
+  return { ok: true, ledger, logs, reports: { accepted: by.accepted || 0, pending: by.pending || 0, rejected: by.rejected || 0 } };
+}
+
+const DEPTS = ["piar", "farm", "kapt"];
+async function manage(env, user, body, callCabinet) {
+  const db = env.GAME_DB;
+  await d1ContractsStore(db).wallet("-"); await ensureMg(db);
+  const target = { id: String(body?.target_id || "").slice(0, 30), name: String(body?.target_name || "").slice(0, 60) };
+  switch (body?.action) {
+    case "balance": {
+      const amount = Math.trunc(Number(body.amount));
+      const note = String(body.note || "").replace(/\s+/g, " ").trim().slice(0, 200);
+      if (!/^\d{5,25}$/.test(target.id)) return { status: 400, data: { ok: false, error: "bad_user_id" } };
+      if (!amount || Math.abs(amount) > MAX_AMOUNT) return { status: 400, data: { ok: false, error: "bad_amount" } };
+      if (!note) return { status: 400, data: { ok: false, error: "note_required" } };
+      const ref = `manual:${randomId()}`;
+      await d1ContractsStore(db).credit([{ userId: target.id, userName: target.name, amount, kind: "manual", ref, note: `${note} · ${user.name}` }]);
+      await addLog(db, user, "balance", target, { amount, note });
+      return { status: 200, data: { ok: true } };
+    }
+    case "rank":
+    case "dept": {
+      const payload = body.action === "rank" ? { level: Math.trunc(Number(body.level)) } : { dept: DEPTS.includes(body.dept) ? body.dept : "" };
+      const { status, data } = await callCabinet(env, "manage", { user_id: user.id, target_id: target.id, action: body.action, ...payload });
+      if (status !== 200 || !data?.ok) return { status: status === 200 ? 400 : status, data: { ok: false, error: data?.error || "bot_unreachable" } };
+      staffCache = { at: 0, data: null };
+      await addLog(db, user, body.action, target, { before: data.before, after: data.after });
+      return { status: 200, data: { ok: true, before: data.before, after: data.after } };
+    }
+    case "rates": {
+      const old = await getSetting(db, "invite_rates", {});
+      const next = {}, changes = [];
+      for (const k of DEPTS) {
+        const amount = Math.max(0, Math.min(MAX_AMOUNT, Math.trunc(Number(body.rates?.[k]) || 0)));
+        const prev = old[k] || { amount: 0 };
+        next[k] = { amount, since: amount > 0 ? (prev.amount > 0 ? prev.since : Date.now()) : 0 };
+        if (amount !== (prev.amount || 0)) changes.push({ dept: k, before: prev.amount || 0, after: amount });
+      }
+      await setSetting(db, "invite_rates", next);
+      if (changes.length) await addLog(db, user, "rates", null, { changes });
+      return { status: 200, data: { ok: true, rates: next } };
+    }
+  }
+  return { status: 400, data: { ok: false, error: "invalid_action" } };
 }
 
 let cached = null;
@@ -197,10 +309,30 @@ export async function handleContracts(request, env, url, h) {
     if (text.length > 100_000) return h.json(request, env, { ok: false, error: "too_big" }, 413);
     try { body = text ? JSON.parse(text) : {}; } catch { return h.json(request, env, { ok: false, error: "bad_json" }, 400); }
   }
-  if (request.method === "GET" && url.pathname === "/contracts/staff") {
+  if (url.pathname === "/contracts/staff" || url.pathname.startsWith("/contracts/staff/") || url.pathname.startsWith("/contracts/manage")) {
     if (!info.lead) return h.json(request, env, { ok: false, error: "forbidden" }, 403);
-    const { status, data } = await staffPanel(env, userId, h.callCabinet);
-    return h.json(request, env, data, status);
+    const lead = { id: userId, name: session.user.name || session.user.username || "Discord" };
+    if (request.method === "GET" && url.pathname === "/contracts/staff") {
+      const { status, data } = await staffPanel(env, userId, h.callCabinet);
+      return h.json(request, env, data, status);
+    }
+    if (request.method === "GET" && url.pathname === "/contracts/staff/member") {
+      const id = String(url.searchParams.get("id") || "");
+      if (!/^\d{5,25}$/.test(id)) return h.json(request, env, { ok: false, error: "bad_user_id" }, 400);
+      return h.json(request, env, await staffMember(env, id));
+    }
+    if (request.method === "GET" && url.pathname === "/contracts/manage/log") {
+      await ensureMg(env.GAME_DB);
+      const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
+      const rows = (await env.GAME_DB.prepare("SELECT * FROM mg_log WHERE id < ? ORDER BY id DESC LIMIT 100").bind(before).all()).results || [];
+      return h.json(request, env, { ok: true, logs: rows.map(logRow) });
+    }
+    if (request.method === "POST" && url.pathname === "/contracts/manage") {
+      let body; try { body = await request.json(); } catch { return h.json(request, env, { ok: false, error: "bad_json" }, 400); }
+      const { status, data } = await manage(env, lead, body, h.callCabinet);
+      return h.json(request, env, data, status);
+    }
+    return h.json(request, env, { ok: false, error: "not_found" }, 404);
   }
   const user = { id: userId, name: session.user.name || session.user.username || "Discord", lead: info.lead };
   const { status, data } = await apiFor(env, h.callCabinet)(request.method, url.pathname, body, user);

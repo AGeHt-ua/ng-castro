@@ -48,12 +48,12 @@ if (isDemo) {
     },
     async wallet(userId) {
       const mine = s.ledger.filter((l) => l.userId === userId);
-      return { balance: mine.reduce((a, l) => a + l.amount, 0), earned: mine.filter((l) => l.kind === "contract").reduce((a, l) => a + l.amount, 0),
+      return { balance: mine.reduce((a, l) => a + l.amount, 0), earned: mine.filter((l) => l.kind === "contract" || l.kind === "invite").reduce((a, l) => a + l.amount, 0),
         history: cl(mine).sort((a, b) => b.ts - a.ts).slice(0, 30) };
     },
     async top(limit) {
       const m = new Map();
-      for (const l of s.ledger) if (l.kind === "contract") { const x = m.get(l.userId) || { id: l.userId, name: l.userName, earned: 0 }; x.earned += l.amount; m.set(l.userId, x); }
+      for (const l of s.ledger) if (l.kind === "contract" || l.kind === "invite") { const x = m.get(l.userId) || { id: l.userId, name: l.userName, earned: 0 }; x.earned += l.amount; m.set(l.userId, x); }
       return [...m.values()].sort((a, b) => b.earned - a.earned).slice(0, limit);
     },
     async listReports({ status, userId, limit }) {

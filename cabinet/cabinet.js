@@ -137,7 +137,7 @@
     const top = w.top || [];
     $("cbTop").innerHTML = top.length
       ? top.map((t, i) => `<li class="${String(t.id) === myId ? "is-me" : ""}"><span class="cb-top__pos">${i + 1}</span>${avatar(t)}<span class="cb-top__name">${esc(t.name)}</span><span class="cb-top__pts">${money(t.earned)}</span></li>`).join("")
-      : `<li><span class="cb-empty">Ще ніхто не заробив на контрактах.</span></li>`;
+      : `<li><span class="cb-empty">Ще ніхто нічого не заробив.</span></li>`;
   };
   // У демо (localhost ?demo=1) — з того самого localStorage, що й демо контрактів.
   const demoWallet = () => {
@@ -192,7 +192,7 @@
 
     const days = s.days_in_family;
     const tiles = [
-      ["💵", 0, "$ зароблено на контрактах", "earned"],
+      ["💵", 0, "$ зароблено всього", "earned"],
       ["🏆", 0, "місце в ТОПі", "place"],
       ["📅", days ?? 0, days != null ? plural(days, "день у сімʼї", "дні в сімʼї", "днів у сімʼї") : "днів у сімʼї"],
       ["💰", p.donated || 0, "$ внесок у фонд"],
