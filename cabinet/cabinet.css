@@ -714,3 +714,31 @@ button.cx-row__x:hover{ color:#ff6b78; border-color:var(--cb-line); }
   .cx-review__top{ grid-template-columns:1fr 1fr; }
   .cx-review__pool{ grid-column:1 / -1; }
 }
+
+/* ---------- «Звіти»: число звітів на перевірку (керівництву), розділи ---------- */
+.cb-tabs__badge, .cb-kinds__badge{ display:inline-grid; place-items:center; min-width:20px; height:20px; padding:0 6px; border-radius:10px;
+  background:var(--c-red); color:#fff; font:800 11px/1 var(--c-body); letter-spacing:0; box-shadow:0 0 0 3px rgba(224,24,45,.22); animation:cbBadge 2.4s ease-in-out infinite; }
+.cb-tabs__badge[hidden], .cb-kinds__badge[hidden]{ display:none; }
+.cb-tabs__badge{ margin-left:auto; }
+@keyframes cbBadge{ 0%,100%{ box-shadow:0 0 0 3px rgba(224,24,45,.22); } 50%{ box-shadow:0 0 0 6px rgba(224,24,45,.08); } }
+
+.cb-alert{ display:flex; align-items:center; gap:16px; margin:0 0 18px; padding:16px 20px; border:1px solid rgba(224,24,45,.55); border-radius:14px;
+  background:linear-gradient(90deg, rgba(224,24,45,.2), rgba(224,24,45,.04)); color:#fff; text-decoration:none; transition:border-color .2s, transform .2s; }
+.cb-alert[hidden]{ display:none; }
+.cb-alert:hover{ border-color:var(--c-red-hot, #ff2e45); transform:translateY(-1px); }
+.cb-alert__icon{ font-size:26px; }
+.cb-alert__body{ display:grid; gap:3px; flex:1; }
+.cb-alert__body b{ font-size:16px; }
+.cb-alert__body small{ color:var(--c-dim); font-size:13px; }
+.cb-alert__go{ font-weight:800; font-size:12px; letter-spacing:.16em; text-transform:uppercase; color:var(--c-red-hot, #ff2e45); white-space:nowrap; }
+
+.cb-kinds{ display:flex; flex-wrap:wrap; gap:10px; margin:0 0 20px; }
+.cb-kinds button{ display:inline-flex; align-items:center; gap:10px; padding:12px 20px; border:1px solid var(--c-line-soft, rgba(255,255,255,.12)); border-radius:12px;
+  background:rgba(255,255,255,.03); color:var(--c-dim); font:800 13px/1 var(--c-body); letter-spacing:.12em; text-transform:uppercase; cursor:pointer; transition:color .2s, border-color .2s, background .2s; }
+.cb-kinds button:hover{ color:#fff; }
+.cb-kinds button.is-on{ color:#fff; border-color:var(--c-red); background:linear-gradient(180deg, rgba(224,24,45,.24), rgba(224,24,45,.06)); }
+@media (max-width:640px){
+  .cb-alert{ flex-wrap:wrap; padding:14px 16px; }
+  .cb-alert__go{ width:100%; }
+  .cb-kinds button{ flex:1; justify-content:center; padding:12px 14px; }
+}

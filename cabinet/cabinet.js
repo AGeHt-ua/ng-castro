@@ -270,6 +270,7 @@
     const panels = Array.from(document.querySelectorAll(".cb-panel[data-panel]"));
     const nav = document.querySelector(".cb-tabs");
     showTab = (id, scroll) => {
+      if (id === "roadmap") id = "reports";             // старі посилання (бот, закладки) на «Контракти»
       let link = links.find((a) => a.dataset.section === id && !a.hidden);
       if (!link) link = links[0];                       // невідома чи недоступна вкладка → «Огляд»
       const key = link.dataset.section;

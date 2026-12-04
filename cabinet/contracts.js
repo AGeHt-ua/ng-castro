@@ -111,11 +111,34 @@ function toast(text, ok = true) {
   document.body.appendChild(t); setTimeout(() => t.remove(), 3600);
 }
 
+// Сповіщення керівництву: число звітів на перевірку — на вкладці «Звіти», розділі «Контракти» й банером в «Огляді».
+let seenQueue = null, firstLoad = true;
+function notify(state) {
+  const n = state?.me?.lead ? (state.queue || []).length : 0;
+  const label = n > 99 ? "99+" : String(n);
+  for (const el of document.querySelectorAll("#cbReportsBadge, [data-kind-badge=contracts]")) {
+    el.hidden = !n; el.textContent = n ? label : "";
+  }
+  const alert = document.getElementById("cbReviewAlert");
+  if (alert) {
+    alert.hidden = !n;
+    const t = document.getElementById("cbReviewAlertTitle");
+    if (t) t.textContent = n === 1 ? "1 звіт чекає на перевірку" : `${label} ${n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "звіти чекають" : "звітів чекають"} на перевірку`;
+  }
+  document.title = document.title.replace(/^\(\d+\+?\) /, "");
+  if (n) document.title = `(${label}) ${document.title}`;
+  if (seenQueue !== null && n > seenQueue) toast(n - seenQueue === 1 ? "Новий звіт на перевірку" : `Нових звітів на перевірку: ${n - seenQueue}`);
+  seenQueue = n;
+}
+
 async function load() {
   try {
     S = await call("GET", "/contracts/state");
     if (!S.contracts.some((c) => c.id === sel)) sel = S.contracts[0]?.id || null;
     if ((view === "queue" || view === "recent") && !S.me?.lead) view = "new";
+    if (firstLoad && S.me?.lead && (S.queue || []).length) view = "queue";   // керівництво — одразу до черги
+    firstLoad = false;
+    notify(S);
     draw();
   } catch (e) {
     root.innerHTML = `<div class="ct-empty">${esc(errText(e.message))} <button class="ct-btn" data-act="reload">Спробувати ще</button></div>`;
@@ -488,16 +511,25 @@ root.addEventListener("input", (e) => {
   }
 });
 
-// Завантажуємо, коли кабінет відкрив доступ (бот перевірив роль) і користувач відкрив вкладку
+// Розділи «Звітів»: «Контракти» і «Війна сімей».
+document.querySelectorAll("[data-kind]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("[data-kind]").forEach((x) => { const on = x === b; x.classList.toggle("is-on", on); x.setAttribute("aria-selected", String(on)); });
+  document.querySelectorAll("[data-kind-panel]").forEach((p) => { p.hidden = p.dataset.kindPanel !== b.dataset.kind; });
+}));
+
+// Стан тягнемо, щойно кабінет відкрив доступ (бот перевірив роль): керівництво бачить число звітів на перевірку
+// на будь-якій вкладці. Сторінку звітів малюємо щоразу; поки людина заповнює звіт чи працює у вікні — не чіпаємо.
 let started = false;
+const panel = () => document.querySelector('[data-panel="reports"]');
 const tryStart = () => {
   if (started || document.getElementById("cbApp")?.hidden) return;
-  const panel = document.querySelector('[data-panel="roadmap"]');
-  if (panel && !panel.hidden) {
-    started = true; load();
-    // тихе оновлення раз на хвилину — але не тоді, коли людина заповнює звіт
-    setInterval(() => { if (!panel.hidden && !busy && view !== "new" && !document.querySelector(".ct-modal")) load(); }, 60000);
-  }
+  started = true; load();
+  setInterval(() => {
+    const visible = !panel()?.hidden;
+    if (busy || document.hidden || document.querySelector(".ct-modal")) return;
+    if (visible && view !== "new") load();
+    else if (S?.me?.lead) call("GET", "/contracts/state").then(notify).catch(() => {});   // форму звіту не чіпаємо
+  }, 60000);
 };
 new MutationObserver(tryStart).observe(document.getElementById("cabinet"), { attributes: true, subtree: true, attributeFilter: ["hidden"] });
 tryStart();
