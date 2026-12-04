@@ -125,52 +125,101 @@ function draw() {
       : view === "queue" ? reportList(S.queue, "Звітів на перевірці немає 👌", true) : reportList(S.recent, "Ще немає перевірених звітів.", false)}`;
 }
 
+// Серія контракту — назва без римського рівня («Логістика II» → «Логістика», рівень «II»).
+const ROMAN = /\s+(I{1,3}|IV|VI{0,3}|IX|X)$/;
+const seriesOf = (c) => String(c.title || "").replace(ROMAN, "").trim() || String(c.title || "");
+const levelOf = (c) => (String(c.title || "").match(ROMAN) || [])[1] || "";
+function seriesList() {
+  const m = new Map();
+  for (const c of [...S.contracts].sort((x, y) => (x.sort ?? 100) - (y.sort ?? 100))) {
+    const k = seriesOf(c);
+    if (!m.has(k)) m.set(k, { name: k, issuer: c.issuer, art: artOf(c), items: [] });
+    m.get(k).items.push(c);
+  }
+  return [...m.values()];
+}
+const step = (n, title, hint, extra = "") =>
+  `<div class="cx-step"><span class="cx-step__n">${n}</span><div class="cx-step__t"><b>${title}</b>${hint ? `<small>${hint}</small>` : ""}</div>${extra}</div>`;
+const fileUrls = new Map();
+const fileUrl = (f) => { if (!fileUrls.has(f)) fileUrls.set(f, URL.createObjectURL(f)); return fileUrls.get(f); };
+
 function newReport(lead) {
-  const list = S.contracts.filter((c) => !q || (c.title + " " + c.issuer).toLowerCase().includes(q));
   const c = S.contracts.find((x) => x.id === sel);
-  return `<div class="ct-body">
-    <aside class="ct-list">
-      <input class="ct-search" type="search" placeholder="Пошук контракту…" value="${esc(q)}" data-search>
-      ${list.map((x) => `<button class="ct-item ${x.id === sel ? "is-sel" : ""}" data-sel="${x.id}">
-        <span class="ct-item__ico ${artOf(x) ? "has-art" : ""}">${artOf(x) ? `<img src="${artSrc(artOf(x), true)}" alt="" loading="lazy">` : "📄"}</span>
-        <span class="ct-item__txt"><b>${esc(x.title)}</b><small>${esc(x.issuer)}</small></span></button>`).join("") || `<div class="ct-empty">Нічого не знайдено</div>`}
-      ${lead ? `<button class="ct-btn ct-btn--ghost ct-add" data-act="new">+ Новий контракт</button>` : ""}
-    </aside>
-    <section class="ct-detail">${c ? reportForm(c, lead) : `<div class="ct-empty">Оберіть контракт зліва</div>`}</section>
+  const groups = seriesList();
+  return `<div class="cx">
+    ${step(1, "Обери контракт", "Серію й рівень, який виконали в грі", lead ? `<button class="ct-btn ct-btn--ghost cx-step__btn" data-act="new">+ Новий контракт</button>` : "")}
+    <div class="cx-series">${groups.map((g) => {
+      const on = g.items.some((x) => x.id === sel);
+      return `<div class="cx-s ${on ? "is-on" : ""}">
+        <button type="button" class="cx-s__main" data-sel="${esc(on ? sel : g.items[0].id)}">
+          <span class="cx-s__art">${g.art ? `<img src="${artSrc(g.art)}" alt="" loading="lazy">` : `<i>📄</i>`}</span>
+          <span class="cx-s__name">${esc(g.name)}</span><small>${esc(g.issuer || "")}</small>
+        </button>
+        ${g.items.length > 1 || levelOf(g.items[0]) ? `<div class="cx-s__lv">${g.items.map((x) => `<button type="button" data-sel="${esc(x.id)}" class="${x.id === sel ? "is-on" : ""}" title="${esc(x.title)}">${esc(levelOf(x) || "•")}</button>`).join("")}</div>` : ""}
+      </div>`; }).join("") || `<div class="ct-empty">Каталог контрактів порожній</div>`}</div>
+    ${c ? contractCard(c, lead) + reportForm(c) : ""}
   </div>`;
 }
 
-function reportForm(c, lead) {
+function contractCard(c, lead) {
+  const r = c.reward || {};
+  const art = artOf(c);
+  const tiles = [
+    r.money ? ["Гроші сімʼї", `+${money(r.money)}`, "plus"] : null,
+    r.rep ? ["Репутація", `+${fmt(r.rep)}`, "plus"] : null,
+    r.xp ? ["Досвід сімʼї", `+${fmt(r.xp)}`, ""] : null,
+    r.minMembers ? ["Склад", `від ${r.minMembers}`, "", r.fee ? `внесок ${money(r.fee)}` : ""] : null,
+  ].filter(Boolean);
+  return `<section class="cx-card ${art ? "has-art" : ""}">
+    <div class="cx-card__info">
+      <span class="ct-issuer">${esc(c.issuer || "Контракт")}</span>
+      <h3>${esc(c.title)}</h3>
+      ${c.dialog ? `<p class="cx-card__dialog">${esc(c.dialog)}</p>` : ""}
+      ${c.goals?.length ? `<div class="cx-label">Що зробити в грі</div>
+        <div class="cx-goals">${c.goals.map((g) => `<div class="cx-goal"><b>${fmt(g.target)}</b><span>${esc(g.name)}</span>${g.unitPrice ? `<small>${money(g.unitPrice)} за шт.</small>` : ""}</div>`).join("")}</div>` : ""}
+    </div>
+    ${art ? `<div class="cx-card__art"><img src="${artSrc(art)}" alt=""></div>` : ""}
+    ${tiles.length || r.materials ? `<div class="cx-rewards">
+      <div class="cx-label">Нагорода</div>
+      <div class="cx-tiles">${tiles.map(([k, v, cls, sub]) => `<div class="cx-tile"><small>${k}</small><b class="${cls === "plus" ? "ct-plus" : ""}">${v}</b>${sub ? `<em>${sub}</em>` : ""}</div>`).join("")}
+      ${r.materials ? `<div class="cx-tile cx-tile--wide"><small>Матеріали</small><b>${esc(r.materials)}</b></div>` : ""}</div>
+    </div>` : ""}
+    ${lead ? `<div class="cx-card__lead"><button class="ct-link" data-act="edit">редагувати</button><button class="ct-link ct-danger" data-act="delete">видалити</button></div>` : ""}
+  </section>`;
+}
+
+function reportForm(c) {
   const r = c.reward || {};
   const me = S.me.id;
   const people = (S.members || []).filter((m) => m.id !== me);
   const shown = people.filter((m) => !mq || m.name.toLowerCase().includes(mq));
-  return `
-    <header class="ct-dhead"><div><span class="ct-issuer">${esc(c.issuer)}</span><h3>${esc(c.title)}</h3></div>${artOf(c) ? `<img class="ct-art" src="${artSrc(artOf(c))}" alt="">` : ""}</header>
-    ${c.dialog ? `<blockquote class="ct-dialog">${esc(c.dialog)}</blockquote>` : ""}
-    <div class="ct-info">
-      ${c.goals?.length ? `<div><h4>Що треба здати в грі</h4><ul class="ct-reward">${c.goals.map((g) => `<li>${esc(g.name)}: <b>${fmt(g.target)}</b>${g.unitPrice ? ` · ${money(g.unitPrice)} за шт.` : ""}</li>`).join("")}</ul></div>` : ""}
-      <div><h4>Нагорода сімʼї</h4><ul class="ct-reward">
-        ${r.money ? `<li>Гроші: <b class="ct-plus">+${money(r.money)}</b></li>` : ""}${r.rep ? `<li>Репутація: <b class="ct-plus">+${fmt(r.rep)}</b></li>` : ""}
-        ${r.minMembers ? `<li>Від ${r.minMembers} учасників · внесок ${money(r.fee)}</li>` : ""}${r.xp ? `<li>Досвід сімʼї: <b>+${fmt(r.xp)}</b></li>` : ""}
-        ${r.materials ? `<li>Матеріали: <b>${esc(r.materials)}</b></li>` : ""}</ul></div>
+  const count = picked.size + 1;
+  const enough = !r.minMembers || count >= r.minMembers;
+  return `<form class="cx-form" data-report-form>
+    ${step(2, "Хто працював", "Познач усіх, хто був у грі — кожен отримає Е-бали",
+      `<span class="cx-count ${enough ? "is-ok" : ""}">${count} ${plural(count)}${r.minMembers ? ` · треба від ${r.minMembers}` : ""}</span>`)}
+    <div class="cx-pane">
+      <div class="cx-picked"><span class="ct-chip is-me">${esc(S.me.name)} · ти</span>${[...picked].map((id) => `<span class="ct-chip is-on">${esc(nameOf(id))} <button type="button" data-unpick="${esc(id)}" title="Прибрати">×</button></span>`).join("")}</div>
+      ${people.length ? `<input class="ct-search" type="search" placeholder="🔍  Знайти учасника за імʼям чи номером…" value="${esc(mq)}" data-msearch>
+      <div class="cx-members">${shown.map((m) => `<label class="cx-member ${picked.has(m.id) ? "is-on" : ""}"><input type="checkbox" data-pick="${esc(m.id)}" ${picked.has(m.id) ? "checked" : ""}><span>${esc(m.name)}</span></label>`).join("") || `<span class="ct-muted">Нікого не знайдено</span>`}</div>`
+      : `<p class="ct-muted">Список учасників зараз недоступний (бот не відповідає). Звіт можна подати лише від себе — інших допише керівництво в коментарі.</p>`}
     </div>
 
-    <form class="ct-block ct-report" data-report-form>
-      <h4>Звіт про виконання</h4>
-      <div class="ct-people">
-        <div class="ct-people__head"><b>Хто працював</b><span class="ct-muted">${picked.size + 1} ${plural(picked.size + 1)}${r.minMembers ? ` · у грі потрібно від ${r.minMembers}` : ""}</span></div>
-        <div class="ct-picked"><span class="ct-chip is-me">${esc(S.me.name)} · ти</span>${[...picked].map((id) => `<span class="ct-chip">${esc(nameOf(id))} <button type="button" data-unpick="${esc(id)}" title="Прибрати">×</button></span>`).join("")}</div>
-        ${people.length ? `<input class="ct-search" type="search" placeholder="Знайти учасника…" value="${esc(mq)}" data-msearch>
-        <div class="ct-members">${shown.map((m) => `<label class="ct-member ${picked.has(m.id) ? "is-on" : ""}"><input type="checkbox" data-pick="${esc(m.id)}" ${picked.has(m.id) ? "checked" : ""}> ${esc(m.name)}</label>`).join("") || `<span class="ct-muted">Нікого не знайдено</span>`}</div>`
-        : `<p class="ct-muted">Список учасників зараз недоступний (бот не відповідає). Звіт можна подати лише від себе — інших допише керівництво в коментарі.</p>`}
-      </div>
-      <label class="ct-file">📎 Скріншоти з гри (1–3) — наприклад, планшет із виконаним контрактом<input type="file" name="shots" accept="image/*" multiple></label>
-      <div class="ct-file__list">${files.map((f) => `<span class="ct-chip">🖼 ${esc(f.name.slice(0, 28))}</span>`).join("")}</div>
-      <textarea name="comment" rows="2" maxlength="400" placeholder="Коментар: що зробили, скільки здали (необовʼязково)"></textarea>
-      <div class="ct-actions"><button class="ct-btn">Надіслати звіт</button><span class="ct-muted">Після перевірки кожен учасник отримає Е-бали.</span></div>
-    </form>
-    ${lead ? `<div class="ct-actions ct-actions--end"><button class="ct-link" data-act="edit">редагувати контракт</button><button class="ct-link ct-danger" data-act="delete">видалити</button></div>` : ""}`;
+    ${step(3, "Скріншоти з гри", "1–3 знімки: наприклад, планшет із виконаним контрактом", `<span class="cx-count ${files.length ? "is-ok" : ""}">${files.length} / 3</span>`)}
+    <div class="cx-shots">
+      ${files.map((f, i) => `<figure class="cx-shot"><img src="${fileUrl(f)}" alt=""><button type="button" data-unfile="${i}" title="Прибрати">×</button></figure>`).join("")}
+      ${files.length < 3 ? `<label class="cx-drop"><input type="file" name="shots" accept="image/*" multiple><b>＋</b><span>${files.length ? "Додати ще" : "Додати скріншоти"}</span><small>JPG, PNG, WEBP</small></label>` : ""}
+    </div>
+
+    ${step(4, "Коментар", "Необовʼязково: що зробили, скільки здали")}
+    <textarea class="cx-comment" name="comment" rows="2" maxlength="400" placeholder="Наприклад: здали 400 сироїжок, їздили вчотирьох"></textarea>
+
+    <div class="cx-submit">
+      <div class="cx-submit__sum"><b>${esc(c.title)}</b><span>${count} ${plural(count)} · ${files.length} ${files.length === 1 ? "скріншот" : files.length >= 2 && files.length <= 4 ? "скріншоти" : "скріншотів"}</span></div>
+      <button class="ct-btn cx-submit__btn" ${files.length ? "" : "data-need-shot"}>Надіслати звіт</button>
+    </div>
+    <p class="cx-note">Керівництво перевірить звіт, і кожен учасник отримає Е-бали. Статус — на вкладці «Мої звіти».</p>
+  </form>`;
 }
 
 const plural = (n) => (n % 10 === 1 && n % 100 !== 11 ? "учасник" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "учасники" : "учасників");
@@ -245,12 +294,13 @@ const keepComment = () => root.querySelector('[data-report-form] textarea[name="
 const redraw = () => { const cm = keepComment(); draw(); const t = root.querySelector('[data-report-form] textarea[name="comment"]'); if (t) t.value = cm; };
 
 root.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-sel],[data-view],[data-act],[data-del],[data-unpick]");
+  const t = e.target.closest("[data-sel],[data-view],[data-act],[data-del],[data-unpick],[data-unfile]");
   if (!t) return;
   const c = S?.contracts.find((x) => x.id === sel);
   if (t.dataset.view) { view = t.dataset.view; draw(); return; }
   if (t.dataset.sel) { sel = t.dataset.sel; redraw(); return; }
   if (t.dataset.unpick) { picked.delete(t.dataset.unpick); redraw(); return; }
+  if (t.dataset.unfile) { const f = files[+t.dataset.unfile]; if (f && fileUrls.has(f)) { URL.revokeObjectURL(fileUrls.get(f)); fileUrls.delete(f); } files.splice(+t.dataset.unfile, 1); redraw(); return; }
   if (t.dataset.del) { if (confirm("Скасувати цей звіт?")) act(() => call("POST", "/contracts/report/delete", { id: t.dataset.del }), "Звіт скасовано"); return; }
   switch (t.dataset.act) {
     case "reload": load(); break;
@@ -282,10 +332,10 @@ root.addEventListener("change", (e) => {
     return;
   }
   if (e.target.name === "shots") {
-    files = [...e.target.files].slice(0, 3);
-    if (e.target.files.length > 3) toast("Взято перші 3 скріншоти");
-    const box = root.querySelector(".ct-file__list");
-    box.innerHTML = files.map((f) => `<span class="ct-chip">🖼 ${esc(f.name.slice(0, 28))}</span>`).join("");
+    const added = [...e.target.files].filter((f) => /^image\//.test(f.type));
+    if (files.length + added.length > 3) toast("Можна до 3 скріншотів — взято перші");
+    files = [...files, ...added].slice(0, 3);
+    redraw();
   }
 });
 
@@ -294,7 +344,7 @@ root.addEventListener("submit", async (e) => {
   e.preventDefault();
   const c = S.contracts.find((x) => x.id === sel);
   if (!files.length) { toast(errText("shot_required"), false); return; }
-  const btn = f.querySelector("button.ct-btn"); btn.disabled = true; btn.textContent = "Завантажую скріншоти…";
+  const btn = f.querySelector(".cx-submit__btn"); btn.disabled = true; btn.textContent = "Завантажую скріншоти…";
   const ok = await act(async () => {
     const shots = [];
     for (const file of files) shots.push(await uploadShot(await shrink(file)));
