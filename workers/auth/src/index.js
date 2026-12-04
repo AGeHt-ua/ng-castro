@@ -1,5 +1,6 @@
 import * as Empire from "./empire.js";
 import { handleContracts } from "./contracts.js";
+import { handleLive } from "./live.js";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
 const STATE_TTL_SECONDS = 10 * 60;
@@ -395,6 +396,7 @@ export default {
     }
 
     if (url.pathname.startsWith("/game/")) return handleGame(request, env, url);
+    if (url.pathname.startsWith("/live/")) return handleLive(request, env, url, { getSession, callCabinet, json });
     if (url.pathname.startsWith("/contracts/")) return handleContracts(request, env, url, { getSession, callCabinet, json });
 
     if (request.method === "GET" && url.pathname === "/cabinet/state") {
