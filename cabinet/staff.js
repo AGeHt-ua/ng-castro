@@ -340,12 +340,17 @@ function manageTab() {
 // ---------- Журнал ----------
 const LOG = {
   balance: ["💵", "Баланс"], rank: ["🎖️", "Звання"], dept: ["🏷️", "Відділ"], rates: ["🤝", "Ставки за запрошення"], invite_pay: ["🎁", "Виплата за запрошення"],
+  shop_deliver: ["📦", "Магазин: видано"], shop_cancel: ["↩️", "Магазин: скасовано"], shop_item: ["🛍️", "Магазин: товар"],
 };
 function logText(l) {
   const d = l.details || {};
   if (l.action === "balance") return `${signed(d.amount)} · ${d.note || ""}`;
   if (l.action === "rank" || l.action === "dept") return `${d.before || "—"} → ${d.after || "—"}`;
   if (l.action === "invite_pay") return `+${money(d.amount)} за запрошення ${d.invitee || ""}`;
+  if (l.action === "shop_deliver") return `${d.title || ""}${d.qty > 1 ? ` × ${d.qty}` : ""} · ${money(d.total)}${d.note ? ` · ${d.note}` : ""}`;
+  if (l.action === "shop_cancel") return `${d.title || ""} · повернуто ${money(d.total)}${d.reason ? ` · ${d.reason}` : ""}`;
+  if (l.action === "shop_item") return d.deleted ? `«${d.title}» видалено` : d.created ? `Новий: «${d.title}» за ${money(d.price)}`
+    : `«${d.title}»: ` + Object.entries(d.diff || {}).map(([k, [a, b]]) => `${{ title: "назва", price: "ціна", stock: "залишок", limit: "ліміт", active: "показ" }[k] || k} ${k === "price" ? money(a) : a ?? "∞"} → ${k === "price" ? money(b) : b ?? "∞"}`).join(", ");
   if (l.action === "rates") return (d.changes || []).map((c) => `${D?.departments[c.dept]?.name || c.dept}: ${money(c.before)} → ${money(c.after)}`).join(", ");
   return "";
 }
@@ -371,7 +376,7 @@ async function loadLogs(more) {
 }
 
 // ---------- Картка учасника ----------
-const KIND = { contract: "Контракт", invite: "Запрошення", manual: "Вручну" };
+const KIND = { contract: "Контракт", invite: "Запрошення", manual: "Вручну", shop: "Магазин" };
 function drawer(m) {
   if (!m) return "";
   const lim = D.inactive_days || 7, s = statusOf(m, lim);
@@ -410,6 +415,7 @@ function drawer(m) {
         <span><i>📄</i>Контракти<b>${money(mo.contract || 0)}</b></span>
         <span><i>🤝</i>Запрошення<b>${money(mo.invite || 0)}</b></span>
         <span><i>✍️</i>Вручну (бонуси/штрафи)<b class="${mo.manual < 0 ? "is-neg" : ""}">${signed(mo.manual || 0) || "$0"}</b></span>
+        <span><i>🛍️</i>Витрачено в магазині<b class="${mo.shop < 0 ? "is-neg" : ""}">${mo.shop ? signed(mo.shop) : "$0"}</b></span>
       </div>
 
       <h4 class="sf-h4">Керування</h4>
@@ -621,7 +627,7 @@ function demoApi() {
         const mine = st.ledger.filter((l) => l.userId === m.id), sum = (f) => mine.filter(f).reduce((a, l) => a + l.amount, 0);
         const earn = (l) => l.kind === "contract" || l.kind === "invite";
         m.money = { balance: sum(() => true), total: sum(earn) + (m.money?.total || 0), d30: sum((l) => earn(l) && l.ts > since30) + (m.money?.d30 || 0),
-          contract: m.money?.total || 0, invite: sum((l) => l.kind === "invite"), manual: sum((l) => !earn(l)) };
+          contract: m.money?.total || 0, invite: sum((l) => l.kind === "invite"), manual: sum((l) => l.kind === "manual"), shop: sum((l) => l.kind === "shop") };
         m.money.balance += m.money.contract;
       }
       return { ...d, rates: st.rates };

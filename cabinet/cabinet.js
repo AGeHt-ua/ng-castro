@@ -143,6 +143,7 @@
   const demoWallet = () => {
     let ledger = [];
     try { ledger = JSON.parse(localStorage.getItem("castro.contracts.demo.v3"))?.ledger || []; } catch {}
+    try { ledger = ledger.concat(JSON.parse(localStorage.getItem("castro.shop.demo.v1"))?.ledger || []); } catch {}   // демо-магазин
     const m = new Map();
     for (const l of ledger) if (l.kind === "contract") { const x = m.get(l.userId) || { id: l.userId, name: l.userName, earned: 0 }; x.earned += l.amount; m.set(l.userId, x); }
     const top = [...m.values()].sort((a, b) => b.earned - a.earned);

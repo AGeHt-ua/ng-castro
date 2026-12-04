@@ -2,6 +2,7 @@
 // Звіти лежать у ct_contribs (run_id = id контракту, user_id = автор, data = учасники/скріншоти/статус).
 // Права й перевірка даних — у спільному ядрі cabinet/contracts-core.js (той самий код, що й у демо кабінету).
 import { createContractsApi } from "../../../cabinet/contracts-core.js";
+import { shopApi } from "./shop.js";
 
 const parse = (t, d) => { try { return JSON.parse(t); } catch { return d; } };
 const ACCESS_TTL_MS = 10 * 60 * 1000;
@@ -184,7 +185,8 @@ async function staffPanel(env, userId, callCabinet) {
       SUM(CASE WHEN kind IN ('contract', 'invite') AND ts > ? THEN amount ELSE 0 END) AS d30,
       SUM(CASE WHEN kind = 'contract' THEN amount ELSE 0 END) AS contract,
       SUM(CASE WHEN kind = 'invite' THEN amount ELSE 0 END) AS invite,
-      SUM(CASE WHEN kind NOT IN ('contract', 'invite') THEN amount ELSE 0 END) AS manual
+      SUM(CASE WHEN kind = 'manual' THEN amount ELSE 0 END) AS manual,
+      SUM(CASE WHEN kind = 'shop' THEN amount ELSE 0 END) AS shop
     FROM ct_ledger GROUP BY user_id`).bind(since30).all()).results || []).map((r) => [String(r.user_id), r]));
   const reports = new Map();
   const rows = (await db.prepare("SELECT data FROM ct_contribs WHERE ts > ? AND json_extract(data, '$.status') = 'accepted'").bind(since30).all()).results || [];
@@ -194,7 +196,7 @@ async function staffPanel(env, userId, callCabinet) {
   const members = (bot.members || []).map((m) => {
     const w = money.get(String(m.id)) || {};
     const n = (k) => Number(w[k]) || 0;
-    return { ...m, money: { balance: n("balance"), total: n("total"), d30: n("d30"), contract: n("contract"), invite: n("invite"), manual: n("manual") }, reports30: reports.get(String(m.id)) || 0 };
+    return { ...m, money: { balance: n("balance"), total: n("total"), d30: n("d30"), contract: n("contract"), invite: n("invite"), manual: n("manual"), shop: n("shop") }, reports30: reports.get(String(m.id)) || 0 };
   });
   return { status: 200, data: { ...bot, members, rates, reports: { pending: Number(pending?.n) || 0 }, paid: { total: Number(paid?.total) || 0, d30: Number(paid?.d30) || 0 } } };
 }
@@ -308,6 +310,15 @@ export async function handleContracts(request, env, url, h) {
     const text = await request.text();
     if (text.length > 100_000) return h.json(request, env, { ok: false, error: "too_big" }, 413);
     try { body = text ? JSON.parse(text) : {}; } catch { return h.json(request, env, { ok: false, error: "bad_json" }, 400); }
+  }
+  // магазин: покупки за долари з рахунку, замовлення, каталог (керівництво)
+  if (url.pathname.startsWith("/contracts/shop/")) {
+    const user = { id: userId, name: session.user.name || session.user.username || "Discord", lead: info.lead };
+    const handle = shopApi(env, {
+      onLog: async (actor, action, target, details) => { await ensureMg(env.GAME_DB); await addLog(env.GAME_DB, actor, action, target, details); },
+    });
+    const { status, data } = await handle(request.method, url.pathname, body, user);
+    return h.json(request, env, data, status);
   }
   if (url.pathname === "/contracts/staff" || url.pathname.startsWith("/contracts/staff/") || url.pathname.startsWith("/contracts/manage")) {
     if (!info.lead) return h.json(request, env, { ok: false, error: "forbidden" }, 403);

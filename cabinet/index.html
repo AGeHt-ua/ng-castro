@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/auth.css?v=20260926b">
   <link rel="stylesheet" href="/profile.css?v=20261116">
   <link rel="stylesheet" href="/castro.css?v=20260926h">
-  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261205d">
+  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261205e">
   <link rel="stylesheet" href="/page-transition.css?v=20260926">
   <link rel="stylesheet" href="/cursor.css?v=20260926">
   <link rel="stylesheet" href="/screen-scale.css?v=20260926">
@@ -103,6 +103,7 @@
       <span class="cb-tabs__title" aria-hidden="true">Розділи</span>
       <a href="#overview" class="is-active" data-section="overview" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h7V3H3zM14 21h7v-8h-7zM14 3v6h7V3zM3 21h7v-4H3z"/></svg><span>Огляд</span></a>
       <a href="#reports" data-section="reports" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6"/></svg><span>Звіти</span><b class="cb-tabs__badge" id="cbReportsBadge" title="Звіти на перевірку" hidden></b></a>
+      <a href="#shop" data-section="shop" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2.5l2.2 11h10.6L20.5 7H7M9.5 20a1 1 0 1 0 0-.01M17 20a1 1 0 1 0 0-.01"/></svg><span>Магазин</span><b class="cb-tabs__badge" id="cbShopBadge" title="Замовлення на видачу" hidden></b></a>
       <a href="#jobs" data-section="jobs" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/></svg><span>Роботи</span></a>
       <a href="#games" data-section="games" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 14v-1a4 4 0 0 1 4-4zM8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".6"/><circle cx="17.6" cy="13.6" r=".6"/></svg><span>Ігри</span></a>
       <a href="#leadership" data-section="leadership" id="cbLeadTab" role="tab" hidden><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h16l-1.5-9-4.5 4-2-6-2 6-4.5-4z"/></svg><span>Керівництво</span></a>
@@ -225,6 +226,15 @@
       </div>
     </section>
 
+    <section class="cb-panel cb-shop" data-panel="shop" id="shop" role="tabpanel" hidden>
+      <header class="cb-section-head">
+        <span class="cb-eyebrow">Магазин сімʼї • NG</span>
+        <h2>Магазин</h2>
+        <p>Витрачай долари, зароблені на контрактах і запрошеннях. Після покупки гроші списуються з рахунку, а керівництво видає товар у грі.</p>
+      </header>
+      <div class="sh-app" id="cbShop"><div class="ct-empty">Завантаження магазину…</div></div>
+    </section>
+
     <section class="cb-panel cb-staff" data-panel="leadership" id="leadership" role="tabpanel" hidden>
       <header class="cb-section-head">
         <span class="cb-eyebrow">Тільки для керівництва</span>
@@ -248,9 +258,10 @@
 <script src="/auth.js?v=20260926" defer></script>
 <script src="/profile.js?v=20261116" defer></script>
 <script src="/castro.js?v=20260926f"></script>
-<script src="/cabinet/cabinet.js?v=20261205d"></script>
-<script type="module" src="/cabinet/contracts.js?v=20261205d"></script>
-<script type="module" src="/cabinet/staff.js?v=20261205d"></script>
+<script src="/cabinet/cabinet.js?v=20261205e"></script>
+<script type="module" src="/cabinet/contracts.js?v=20261205e"></script>
+<script type="module" src="/cabinet/staff.js?v=20261205e"></script>
+<script type="module" src="/cabinet/shop.js?v=20261205e"></script>
 <script src="/cursor.js?v=20260926"></script>
 </body>
 </html>
