@@ -176,9 +176,12 @@
     document.title = `${fullName || m.display_name || "Кабінет"} • Кабінет Castro`;
 
     const onVacation = !!p.vacation_until;
+    const rank = m.rank && m.rank.level ? m.rank : null;          // звання — роль-ранг у Discord (бот)
+    const deptInfo = (f.departments || {})[m.dept] || null;
+    const deptName = deptInfo ? `${deptInfo.emoji} ${deptInfo.name}` : (p.department || "");
     const chips = [
-      `<span class="cb-chip cb-chip--red">🎖️ ${esc(p.rank || "Учасник")}</span>`,
-      p.department ? `<span class="cb-chip">🏷️ ${esc(p.department)}</span>` : "",
+      `<span class="cb-chip cb-chip--red">🎖️ ${esc(rank ? rank.name : (p.rank || "Учасник"))}</span>`,
+      deptName ? `<span class="cb-chip">🏷️ ${esc(deptName)}</span>` : "",
       onVacation
         ? `<span class="cb-chip cb-chip--gold">🏖️ Відпустка до ${esc(fmtDate(p.vacation_until))}</span>`
         : `<span class="cb-chip cb-chip--green">● ${esc(p.status || "Активний")}</span>`,
@@ -202,16 +205,31 @@
       `<div class="cb-stat"${key ? ` data-wallet="${key}"` : ""}><span class="cb-stat__icon">${icon}</span><b data-count="${Number(value) || 0}">0</b><span>${esc(label)}</span></div>`).join("");
 
     $("cbCardNo").textContent = p.card_number || "";
+    // Посвідчення: фото, імʼя, звання, відділ, статик і «штрихкод» зі статика
+    $("cbIdAva").src = safeUrl(m.avatar) || "/assets/castro-logo.webp";
+    $("cbIdName").textContent = fullName || m.display_name || "Учасник";
+    $("cbIdRank").innerHTML = rank ? `<i>${rank.level}</i>${esc(rank.name)}${rank.title ? `<small>${esc(rank.title)}</small>` : ""}` : `<i>—</i>Без звання`;
+    $("cbIdDept").textContent = deptName || "Без відділу";
+    $("cbIdStatic").textContent = p.static_id || "—";
+    const code = String(p.card_number || m.id || "CASTRO");
+    $("cbIdCode").innerHTML = [...code].map((ch) => { const c = ch.charCodeAt(0); return `<i style="--w:${1 + (c % 3)}px;--g:${1 + ((c >> 2) % 3)}px"></i><i style="--w:${1 + ((c >> 1) % 2)}px;--g:${2 + (c % 2)}px"></i>`; }).join("");
     const rows = [
-      ["Статичний ID", p.static_id || "—"],
-      ["Нікнейм", p.nickname || m.display_name || "—"],
-      ["У сімʼї з", p.join_date || "—"],
+      ["Нікнейм у грі", p.nickname || m.display_name || "—"],
+      ["У сімʼї з", p.join_date ? `${p.join_date}${days != null ? ` · ${num(days)} ${plural(days, "день", "дні", "днів")}` : ""}` : "—"],
       ["Дата народження", p.birth_date || "—"],
       ["Telegram", p.telegram || "Не вказано"],
       ["Останній онлайн", fmtAgo(p.last_active)],
-      ["На сервері з", fmtDate(m.joined_guild_at)],
+      ["На сервері Discord з", fmtDate(m.joined_guild_at)],
+      ["Статус", onVacation ? `Відпустка до ${fmtDate(p.vacation_until)}` : (p.status || "Активний")],
       ["Discord ID", m.id || "—"],
     ];
+    // Кар'єра: шкала звань 1–13, поточне й наступне
+    const ranks = f.ranks || [];
+    const lvl = rank ? rank.level : 0, next = ranks[lvl] || null;
+    $("cbCareer").innerHTML = ranks.length ? `
+      <div class="ov-career__head"><span class="ov-label">Кар'єра в сімʼї</span>
+        <span>${rank ? `Звання <b>${esc(rank.name)}</b> · ${lvl} з ${ranks.length}` : "Звання ще не присвоєно"}${next ? ` · далі: <b>${esc(next.name)}</b>` : lvl ? " · найвище звання" : ""}</span></div>
+      <div class="ov-ladder">${ranks.map((r) => `<span class="${r.level < lvl ? "is-done" : r.level === lvl ? "is-now" : ""}" title="${r.level}. ${esc(r.name)}${r.title ? " — " + esc(r.title) : ""}"><i></i><small>${r.level}</small></span>`).join("")}</div>` : "";
     $("cbDossier").innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("");
     const hist = (p.name_history || []).filter(Boolean);
     $("cbHistory").innerHTML = [
@@ -231,6 +249,7 @@
       ? `${avatar(by)}<div><small>Тебе запросив</small><b>${esc(by.name)}</b></div>`
       : `<span class="cb-ava">🚶</span><div><small>Тебе запросив</small><b>${s.invited_by_answered ? "Ніхто — прийшов сам" : "Не вказано"}</b></div>`;
     const invited = s.invited || [];
+    $("cbInvCount").dataset.count = String(invited.length);
     $("cbInvited").innerHTML = invited.length
       ? invited.map((x) => `<span class="cb-person">${avatar(x)}${esc(x.name)}</span>`).join("")
       : `<span class="cb-empty">Ти ще нікого не запросив.</span>`;
@@ -243,8 +262,20 @@
     $("cbFamilyCount").dataset.count = String(f.members || 0);
     const depts = Object.values(f.departments || {});
     const maxDept = Math.max(1, ...depts.map((d) => d.count || 0));
-    $("cbDepts").innerHTML = depts.map((d) =>
-      `<div class="cb-bar"><div class="cb-bar__top"><span>${esc(d.emoji)} ${esc(d.name)}</span><span>${num(d.count)}</span></div><div class="cb-bar__track"><div class="cb-bar__fill" data-w="${Math.round(((d.count || 0) / maxDept) * 100)}"></div></div></div>`).join("");
+    $("cbDepts").innerHTML = Object.entries(f.departments || {}).map(([key, d]) =>
+      `<div class="cb-bar ${key === m.dept ? "is-mine" : ""}"><div class="cb-bar__top"><span>${esc(d.emoji)} ${esc(d.name)}${key === m.dept ? ` <em>твій відділ</em>` : ""}</span><span>${num(d.count)}</span></div><div class="cb-bar__track"><div class="cb-bar__fill" data-w="${Math.round(((d.count || 0) / maxDept) * 100)}"></div></div></div>`).join("");
+
+    // Керівництво: голова й заступники сімʼї, далі по відділах начальник (полковник) і заступники (майори)
+    const leaders = f.leaders || [];
+    const lead = (x, big) => `<div class="ov-lead ${big ? "ov-lead--big" : ""} ${String(x.id) === String(m.id) ? "is-me" : ""}">${avatar(x)}<span><b>${esc(x.name)}</b><small>${esc(x.rank?.title || x.rank?.name || "")}</small></span><em>${esc(x.rank?.name || "")}</em></div>`;
+    const top = leaders.filter((x) => x.rank?.level >= 12);
+    const byDept = Object.entries(f.departments || {}).map(([key, d]) => {
+      const people = leaders.filter((x) => x.dept === key && x.rank?.level < 12);
+      return `<div class="ov-ldept ${key === m.dept ? "is-mine" : ""}"><span class="ov-ldept__name">${esc(d.emoji)} ${esc(d.name)}</span>${people.length ? people.map((x) => lead(x)).join("") : `<span class="cb-empty">Керівника не призначено</span>`}</div>`;
+    }).join("");
+    $("cbLeaders").innerHTML = leaders.length || f.ranks
+      ? `${top.map((x) => lead(x, true)).join("")}${byDept}`
+      : `<span class="cb-empty">Дані про керівництво зʼявляться після оновлення бота.</span>`;
     const goal = Number(f.fund_goal || 0);
     const total = Number(f.fund_total || 0);
     $("cbFund").innerHTML = `<small>Фонд сімʼї</small><b>${money(total)}</b>${goal
@@ -271,6 +302,10 @@
     const nav = document.querySelector(".cb-tabs");
     showTab = (id, scroll) => {
       if (id === "roadmap") id = "reports";             // старі посилання (бот, закладки) на «Контракти»
+      if (id === "dossier" || id === "family") {          // «Досьє» й «Сімʼя» тепер частина «Огляду»
+        const section = id; id = "overview";
+        setTimeout(() => document.getElementById(section)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+      }
       let link = links.find((a) => a.dataset.section === id && !a.hidden);
       if (!link) link = links[0];                       // невідома чи недоступна вкладка → «Огляд»
       const key = link.dataset.section;
@@ -305,6 +340,7 @@
       id: "916397417421738034", display_name: "Dominic Castro | 256", username: "castro.ua", avatar: null,
       joined_guild_at: "2026-03-29T18:20:00+00:00",
       roles: [{ name: "Генерал", color: "#e0182d" }, { name: "Піар", color: "#f2c14e" }, { name: "Учасник", color: "#22c55e" }, { name: "Castro", color: null }],
+      rank: { level: 11, name: "Полковник", title: "Начальник відділу" }, dept: "piar",
     },
     profile: {
       first_name: "Dominic", last_name: "Castro", static_id: "256", card_number: "CF-256", department: "Піар", rank: "Генерал",
@@ -319,6 +355,17 @@
     family: {
       members: 42, fund_total: 1850000, fund_goal: 3000000,
       departments: { piar: { name: "Піар", emoji: "📢", count: 14 }, farm: { name: "Фарм", emoji: "🌾", count: 19 }, kapt: { name: "Капт", emoji: "⚔️", count: 9 } },
+      ranks: ["Солдат", "Мол. сержант", "Сержант", "Ст. сержант", "Штаб-сержант", "Мол. лейтенант", "Лейтенант", "Ст. лейтенант", "Капітан", "Майор", "Полковник", "Бригадний генерал", "Генерал"]
+        .map((name, i) => ({ level: i + 1, name, title: ["", "", "", "", "", "", "", "", "", "Заступник начальника відділу", "Начальник відділу", "Заступник голови сімʼї", "Голова сімʼї"][i] })),
+      leaders: [
+        { id: "10", name: "Don Castro | 1", rank: { level: 13, name: "Генерал", title: "Голова сімʼї" }, dept: null },
+        { id: "11", name: "Aileen Castro | 77", rank: { level: 12, name: "Бригадний генерал", title: "Заступник голови сімʼї" }, dept: null },
+        { id: "916397417421738034", name: "Dominic Castro | 256", rank: { level: 11, name: "Полковник", title: "Начальник відділу" }, dept: "piar" },
+        { id: "12", name: "Kevin Castro | 9499", rank: { level: 10, name: "Майор", title: "Заступник начальника відділу" }, dept: "piar" },
+        { id: "13", name: "Sem Castro | 4410", rank: { level: 11, name: "Полковник", title: "Начальник відділу" }, dept: "farm" },
+        { id: "14", name: "Kaluvan Castro | 318", rank: { level: 10, name: "Майор", title: "Заступник начальника відділу" }, dept: "farm" },
+        { id: "15", name: "Oleh Castro | 52", rank: { level: 10, name: "Майор", title: "Заступник начальника відділу" }, dept: "kapt" },
+      ],
     },
   };
 

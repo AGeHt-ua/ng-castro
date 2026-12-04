@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/auth.css?v=20260926b">
   <link rel="stylesheet" href="/profile.css?v=20261116">
   <link rel="stylesheet" href="/castro.css?v=20260926h">
-  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261205c">
+  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261205d">
   <link rel="stylesheet" href="/page-transition.css?v=20260926">
   <link rel="stylesheet" href="/cursor.css?v=20260926">
   <link rel="stylesheet" href="/screen-scale.css?v=20260926">
@@ -103,8 +103,6 @@
       <span class="cb-tabs__title" aria-hidden="true">Розділи</span>
       <a href="#overview" class="is-active" data-section="overview" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h7V3H3zM14 21h7v-8h-7zM14 3v6h7V3zM3 21h7v-4H3z"/></svg><span>Огляд</span></a>
       <a href="#reports" data-section="reports" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6"/></svg><span>Звіти</span><b class="cb-tabs__badge" id="cbReportsBadge" title="Звіти на перевірку" hidden></b></a>
-      <a href="#dossier" data-section="dossier" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><circle cx="9" cy="10" r="2.5"/><path d="M6 17c.8-2 2-3 3-3s2.2 1 3 3M14 9h3M14 13h3"/></svg><span>Досьє</span></a>
-      <a href="#family" data-section="family" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.9.3 5 2.6 5 5.8"/></svg><span>Сімʼя</span></a>
       <a href="#jobs" data-section="jobs" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/></svg><span>Роботи</span></a>
       <a href="#games" data-section="games" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 14v-1a4 4 0 0 1 4-4zM8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".6"/><circle cx="17.6" cy="13.6" r=".6"/></svg><span>Ігри</span></a>
       <a href="#leadership" data-section="leadership" id="cbLeadTab" role="tab" hidden><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h16l-1.5-9-4.5 4-2-6-2 6-4.5-4z"/></svg><span>Керівництво</span></a>
@@ -118,42 +116,56 @@
         <span class="cb-alert__go">Перевірити →</span>
       </a>
       <section class="cb-stats" id="overview" aria-label="Показники"></section>
-      <div class="cb-grid cb-grid--overview">
-        <article class="cb-card cb-card--top">
-        <header class="cb-card__head"><span class="cb-card__icon">💵</span><h2>ТОП заробітку</h2></header>
-        <ol class="cb-top" id="cbTop"></ol>
+
+      <div class="ov-grid">
+        <article class="cb-card ov-dossier" id="dossier">
+          <header class="cb-card__head"><span class="cb-card__icon">🪪</span><h2>Особова справа</h2><span class="cb-card__tag" id="cbCardNo"></span></header>
+          <div class="ov-id">
+            <div class="ov-card" aria-label="Посвідчення учасника">
+              <span class="ov-card__top"><img src="/assets/castro-logo.webp" alt=""><span>Family Castro<small>Посвідчення учасника</small></span></span>
+              <span class="ov-card__photo"><img id="cbIdAva" alt=""></span>
+              <span class="ov-card__name" id="cbIdName">—</span>
+              <span class="ov-card__rank" id="cbIdRank"></span>
+              <span class="ov-card__row"><small>Відділ</small><b id="cbIdDept">—</b></span>
+              <span class="ov-card__row"><small>Статичний ID</small><b id="cbIdStatic">—</b></span>
+              <span class="ov-card__code" id="cbIdCode" aria-hidden="true"></span>
+            </div>
+            <div class="ov-id__info">
+              <dl class="cb-dl" id="cbDossier"></dl>
+              <div class="cb-history" id="cbHistory"></div>
+            </div>
+          </div>
+          <div class="ov-career" id="cbCareer"></div>
+          <div class="ov-roles"><span class="ov-label">Ролі в Discord</span><div class="cb-roles" id="cbRoles"></div></div>
         </article>
-        <article class="cb-card cb-card--invite">
-        <header class="cb-card__head"><span class="cb-card__icon">🤝</span><h2>Запрошення</h2></header>
-        <div class="cb-invitedby" id="cbInvitedBy"></div>
-        <div class="cb-sub">Кого привів ти</div>
-        <div class="cb-people" id="cbInvited"></div>
-        <p class="cb-note">Скоро за кожного запрошеного учасника нараховуватимуться бали.</p>
+
+        <article class="cb-card ov-invite">
+          <header class="cb-card__head"><span class="cb-card__icon">🤝</span><h2>Запрошення</h2></header>
+          <div class="cb-invitedby" id="cbInvitedBy"></div>
+          <div class="ov-invcount"><b id="cbInvCount" data-count="0">0</b><span>людей ти привів у сімʼю</span></div>
+          <div class="cb-people" id="cbInvited"></div>
+          <p class="cb-note">У деяких відділах за кожного запрошеного, якого прийняли в сімʼю, нараховується виплата на рахунок.</p>
         </article>
       </div>
-    </div>
 
-    <div class="cb-panel" data-panel="dossier" role="tabpanel" hidden>
-      <div class="cb-grid cb-grid--dossier">
-        <article class="cb-card cb-card--dossier" id="dossier">
-        <header class="cb-card__head"><span class="cb-card__icon">🪪</span><h2>Досьє</h2><span class="cb-card__tag" id="cbCardNo"></span></header>
-        <dl class="cb-dl" id="cbDossier"></dl>
-        <div class="cb-history" id="cbHistory"></div>
+      <header class="ov-sec" id="family">
+        <span class="cb-eyebrow">Family Castro • NG</span>
+        <h2>Сімʼя</h2>
+      </header>
+      <div class="ov-family">
+        <article class="cb-card ov-now">
+          <header class="cb-card__head"><span class="cb-card__icon">🏛️</span><h2>Склад</h2></header>
+          <div class="cb-family__count"><b id="cbFamilyCount" data-count="0">0</b><span>учасників з роллю</span></div>
+          <div class="cb-bars" id="cbDepts"></div>
+          <div class="cb-fund" id="cbFund"></div>
         </article>
-        <article class="cb-card cb-card--roles">
-        <header class="cb-card__head"><span class="cb-card__icon">🎖️</span><h2>Ролі в Discord</h2></header>
-        <div class="cb-roles" id="cbRoles"></div>
+        <article class="cb-card ov-leaders">
+          <header class="cb-card__head"><span class="cb-card__icon">👑</span><h2>Керівництво</h2></header>
+          <div id="cbLeaders"></div>
         </article>
-      </div>
-    </div>
-
-    <div class="cb-panel" data-panel="family" role="tabpanel" hidden>
-      <div class="cb-grid">
-        <article class="cb-card cb-card--family" id="family">
-        <header class="cb-card__head"><span class="cb-card__icon">🏛️</span><h2>Сімʼя зараз</h2></header>
-        <div class="cb-family__count"><b id="cbFamilyCount" data-count="0">0</b><span>учасників з роллю</span></div>
-        <div class="cb-bars" id="cbDepts"></div>
-        <div class="cb-fund" id="cbFund"></div>
+        <article class="cb-card cb-card--top ov-top">
+          <header class="cb-card__head"><span class="cb-card__icon">💵</span><h2>ТОП заробітку</h2></header>
+          <ol class="cb-top" id="cbTop"></ol>
         </article>
       </div>
     </div>
@@ -236,9 +248,9 @@
 <script src="/auth.js?v=20260926" defer></script>
 <script src="/profile.js?v=20261116" defer></script>
 <script src="/castro.js?v=20260926f"></script>
-<script src="/cabinet/cabinet.js?v=20261205c"></script>
-<script type="module" src="/cabinet/contracts.js?v=20261205c"></script>
-<script type="module" src="/cabinet/staff.js?v=20261205c"></script>
+<script src="/cabinet/cabinet.js?v=20261205d"></script>
+<script type="module" src="/cabinet/contracts.js?v=20261205d"></script>
+<script type="module" src="/cabinet/staff.js?v=20261205d"></script>
 <script src="/cursor.js?v=20260926"></script>
 </body>
 </html>
