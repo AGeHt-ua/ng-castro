@@ -328,8 +328,8 @@ export async function handleContracts(request, env, url, h) {
       return h.json(request, env, { ok: true, logs: rows.map(logRow) });
     }
     if (request.method === "POST" && url.pathname === "/contracts/manage") {
-      let body; try { body = await request.json(); } catch { return h.json(request, env, { ok: false, error: "bad_json" }, 400); }
-      const { status, data } = await manage(env, lead, body, h.callCabinet);
+      // тіло вже прочитане й розібране вище (body) — вдруге request.json() не прочитати
+      const { status, data } = await manage(env, lead, body || {}, h.callCabinet);
       return h.json(request, env, data, status);
     }
     return h.json(request, env, { ok: false, error: "not_found" }, 404);
