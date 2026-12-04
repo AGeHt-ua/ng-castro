@@ -147,6 +147,32 @@
 .cb-tabs a:hover, .cb-tabs a.is-active{ color:#fff; }
 .cb-tabs a.is-active::after{ transform:none; }
 .cb-tabs a[hidden]{ display:none; }
+.cb-tabs a{ display:flex; align-items:center; gap:10px; }
+.cb-tabs__ico{ flex:none; width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; opacity:.8; }
+.cb-tabs__title{ display:none; }
+
+/* Широкий екран: розділи — бічне меню зліва, панель праворуч */
+@media (min-width:981px){
+  .cb-app{ display:grid; grid-template-columns:232px minmax(0, 1fr); gap:22px 26px; align-items:start; }
+  .cb-app > .cb-hero{ grid-column:1 / -1; }
+  .cb-app > .cb-panel.cb-panel{ grid-column:2; grid-row:2; margin-top:0; }
+  .cb-app > .cb-hero{ margin-bottom:0; }
+  .cb-app > .cb-updated{ grid-column:2; grid-row:3; }
+  .cb-tabs{
+    grid-column:1; grid-row:2 / span 2; position:sticky; top:96px; flex-direction:column; gap:2px;
+    margin:0; padding:14px 10px; overflow:visible; border:1px solid var(--cb-line);
+    background:linear-gradient(180deg, rgba(20,20,24,.86), rgba(8,8,10,.86));
+  }
+  .cb-tabs__title{ display:block; padding:4px 12px 12px; margin-bottom:6px; border-bottom:1px solid var(--c-line-soft); color:var(--c-dim); font:800 10px/1 var(--c-body); letter-spacing:.34em; text-transform:uppercase; }
+  .cb-tabs a{ padding:13px 12px; letter-spacing:.16em; transition:color .2s, background .2s; }
+  .cb-tabs a::after{ left:0; right:auto; top:8px; bottom:8px; width:3px; height:auto; transform:scaleY(0); transform-origin:center; }
+  .cb-tabs a.is-active::after{ transform:none; }
+  .cb-tabs a:hover{ background:rgba(255,255,255,.04); }
+  .cb-tabs a.is-active{ background:linear-gradient(90deg, rgba(224,24,45,.22), rgba(224,24,45,0)); }
+  .cb-tabs a.is-active .cb-tabs__ico{ color:var(--c-red-hot, #ff2e45); opacity:1; }
+  .cb-tabs a#cbLeadTab{ margin-top:8px; border-top:1px solid var(--c-line-soft); padding-top:17px; }
+  .cb-tabs a#cbLeadTab::after{ top:13px; }
+}
 
 /* Плитки показників */
 .cb-stats{ display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:14px; scroll-margin-top:140px; }
