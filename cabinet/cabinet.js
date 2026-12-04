@@ -120,6 +120,48 @@
     requestAnimationFrame(tick);
   };
 
+  // ---------- Рахунок (долари за контракти) і топ заробітку ----------
+  let myId = "";
+  const renderWallet = (w) => {
+    const pts = $("cbPoints");
+    pts.dataset.count = String(Math.max(0, w.balance || 0));
+    countUp(pts);
+    $("cbPlace").textContent = w.place ? `#${w.place} з ${w.ranked} у ТОПі` : "";
+    const earned = document.querySelector('[data-wallet="earned"] b');
+    if (earned) { earned.dataset.count = String(w.earned || 0); countUp(earned); }
+    const place = document.querySelector('[data-wallet="place"]');
+    if (place) {
+      place.querySelector("b").dataset.count = String(w.place || 0); countUp(place.querySelector("b"));
+      place.querySelector("span:last-child").textContent = w.place ? `місце з ${w.ranked}` : "місце в ТОПі";
+    }
+    const top = w.top || [];
+    $("cbTop").innerHTML = top.length
+      ? top.map((t, i) => `<li class="${String(t.id) === myId ? "is-me" : ""}"><span class="cb-top__pos">${i + 1}</span>${avatar(t)}<span class="cb-top__name">${esc(t.name)}</span><span class="cb-top__pts">${money(t.earned)}</span></li>`).join("")
+      : `<li><span class="cb-empty">Ще ніхто не заробив на контрактах.</span></li>`;
+  };
+  // У демо (localhost ?demo=1) — з того самого localStorage, що й демо контрактів.
+  const demoWallet = () => {
+    let ledger = [];
+    try { ledger = JSON.parse(localStorage.getItem("castro.contracts.demo.v3"))?.ledger || []; } catch {}
+    const m = new Map();
+    for (const l of ledger) if (l.kind === "contract") { const x = m.get(l.userId) || { id: l.userId, name: l.userName, earned: 0 }; x.earned += l.amount; m.set(l.userId, x); }
+    const top = [...m.values()].sort((a, b) => b.earned - a.earned);
+    const mine = ledger.filter((l) => l.userId === myId);
+    const i = top.findIndex((x) => x.id === myId);
+    return { balance: mine.reduce((a, l) => a + l.amount, 0), earned: m.get(myId)?.earned || 0, place: i + 1, ranked: top.length, top: top.slice(0, 10) };
+  };
+  const loadWallet = async () => {
+    if (demo()) return renderWallet(demoWallet());
+    try {
+      const r = await fetch(AUTH_BASE + "/contracts/wallet", { credentials: "include", cache: "no-store" });
+      const d = await r.json();
+      if (d?.ok) renderWallet(d);
+      else $("cbTop").innerHTML = `<li><span class="cb-empty">Рахунок зараз недоступний.</span></li>`;
+    } catch { $("cbTop").innerHTML = `<li><span class="cb-empty">Рахунок зараз недоступний.</span></li>`; }
+  };
+  // контракти (contracts.js) кажуть, коли звіт прийнято — оновлюємо рахунок
+  window.addEventListener("castro:wallet", () => loadWallet());
+
   // ---------- Рендер кабінету ----------
   const render = (data) => {
     const m = data.member || {};
@@ -144,20 +186,20 @@
     ];
     $("cbChips").innerHTML = chips.join("");
 
-    const pts = $("cbPoints");
-    pts.dataset.count = String(p.points || 0);
-    $("cbPlace").textContent = s.place ? `#${s.place} з ${s.ranked} у ТОПі` : "";
+    // Рахунок у доларах і топ заробітку — з /contracts/wallet (loadWallet), тут лише заготовки.
+    $("cbPoints").dataset.count = "0";
+    $("cbPlace").textContent = "";
 
     const days = s.days_in_family;
     const tiles = [
-      ["🔥", p.points || 0, "Е-балів"],
-      ["🏆", s.place || 0, s.place ? `місце з ${s.ranked}` : "місце в ТОПі"],
+      ["💵", 0, "$ зароблено на контрактах", "earned"],
+      ["🏆", 0, "місце в ТОПі", "place"],
       ["📅", days ?? 0, days != null ? plural(days, "день у сімʼї", "дні в сімʼї", "днів у сімʼї") : "днів у сімʼї"],
       ["💰", p.donated || 0, "$ внесок у фонд"],
       ["🤝", (s.invited || []).length, "запрошено"],
     ];
-    $("overview").innerHTML = tiles.map(([icon, value, label]) =>
-      `<div class="cb-stat"><span class="cb-stat__icon">${icon}</span><b data-count="${Number(value) || 0}">0</b><span>${esc(label)}</span></div>`).join("");
+    $("overview").innerHTML = tiles.map(([icon, value, label, key]) =>
+      `<div class="cb-stat"${key ? ` data-wallet="${key}"` : ""}><span class="cb-stat__icon">${icon}</span><b data-count="${Number(value) || 0}">0</b><span>${esc(label)}</span></div>`).join("");
 
     $("cbCardNo").textContent = p.card_number || "";
     const rows = [
@@ -178,11 +220,9 @@
     ].join("");
     if (!data.profile) $("cbDossier").innerHTML = `<div><dt>Профіль</dt><dd>Профіль у боті ще не створено — звернись до керівництва.</dd></div>`;
 
-    const myId = String(m.id || "");
-    const top = f.top || [];
-    $("cbTop").innerHTML = top.length
-      ? top.map((t, i) => `<li class="${String(t.id) === myId ? "is-me" : ""}"><span class="cb-top__pos">${i + 1}</span>${avatar(t)}<span class="cb-top__name">${esc(t.name)}</span><span class="cb-top__pts">${num(t.points)}</span></li>`).join("")
-      : `<li><span class="cb-empty">Поки що ніхто не має Е-балів.</span></li>`;
+    myId = String(m.id || "");
+    $("cbTop").innerHTML = `<li><span class="cb-empty">Завантаження…</span></li>`;
+    loadWallet();
 
     const by = s.invited_by;
     const ib = $("cbInvitedBy");
@@ -267,7 +307,7 @@
     },
     profile: {
       first_name: "Dominic", last_name: "Castro", static_id: "256", card_number: "CF-256", department: "Піар", rank: "Генерал",
-      points: 1240, join_date: "03.04.2026", status: "Активний", birth_date: "27.10", telegram: "@castro.ua", donated: 250000,
+      join_date: "03.04.2026", status: "Активний", birth_date: "27.10", telegram: "@castro.ua", donated: 250000,
       last_active: new Date(Date.now() - 18 * 60000).toISOString(), nickname: "Dominic Castro | 256", name_history: ["Dominic Castro | 12279"], pending_name_change: false,
     },
     stats: {
@@ -278,13 +318,6 @@
     family: {
       members: 42, fund_total: 1850000, fund_goal: 3000000,
       departments: { piar: { name: "Піар", emoji: "📢", count: 14 }, farm: { name: "Фарм", emoji: "🌾", count: 19 }, kapt: { name: "Капт", emoji: "⚔️", count: 9 } },
-      top: [
-        { id: "916397417421738034", name: "Dominic Castro | 256", points: 1240 },
-        { id: "4", name: "Kevin Castro | 9499", points: 980 },
-        { id: "5", name: "Madara Castro | 1306", points: 870 },
-        { id: "6", name: "Nice | 6422", points: 640 },
-        { id: "7", name: "Juliet Castro | 12364", points: 515 },
-      ],
     },
   };
 

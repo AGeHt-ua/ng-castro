@@ -1,6 +1,7 @@
 // Звітність по контрактах сімʼї. Сайт НЕ синхронізований з грою: контракти виконують у грі,
-// а тут подають звіт — який контракт, хто працював, скріншоти. Керівництво перевіряє:
-// прийнято → кожен учасник отримує Е-бали (через бота NG), бот пише в Discord.
+// а тут подають звіт — який контракт, хто працював і на скільки відсотків, скріншоти. Керівництво перевіряє:
+// прийнято → частина прибутку контракту (відсоток відділу, напр. 75 %) ділиться між учасниками за їхніми
+// відсотками й зараховується на рахунок кожного в доларах; бот пише в Discord.
 // Той самий код працює у Worker-і (сховище D1) і в демо кабінету на localhost (localStorage).
 // user = { id, name, lead } — lead: доступ «Керівництво» (з бота).
 import { CONTRACTS_SEED } from "./contracts-seed.js";
@@ -24,12 +25,31 @@ function cleanContract(x) {
   return {
     title: str(x.title, 60) || fail(400, "title_required"), issuer: str(x.issuer, 40), dialog: str(x.dialog, 600),
     sort: num(x.sort, 0, 9999, 100), job: ["fish"].includes(x.job) ? x.job : "", goals,
+    dept: str(x.dept, 30), payoutPct: Math.round(num(x.payoutPct, 0, 100, DEFAULT_PAYOUT_PCT)),
     reward: { money: num(r.money, 0, 1e9), rep: num(r.rep, 0, 1e5), minMembers: num(r.minMembers, 0, 100), fee: num(r.fee, 0, 1e9), xp: num(r.xp, 0, 1e6), materials: str(r.materials, 120) },
   };
 }
 
-// Е-бали кожному учаснику за прийнятий звіт за замовчуванням — як репутація за контракт (5 / 10 / 20).
-export const defaultPoints = (c) => Math.max(1, Math.round(c?.reward?.rep || 5));
+// Яка частка прибутку контракту йде учасникам (відділу), якщо в контракті не вказано інше.
+export const DEFAULT_PAYOUT_PCT = 75;
+export const payoutPctOf = (c) => (Number.isFinite(Number(c?.payoutPct)) && c?.payoutPct !== "" ? Math.min(100, Math.max(0, Number(c.payoutPct))) : DEFAULT_PAYOUT_PCT);
+
+// Відсотки учасників: цілі або з одним знаком після коми, разом рівно 100.
+const pctOk = (v) => Number.isFinite(v) && v >= 0 && v <= 100;
+const roundPct = (v) => Math.round(Number(v) * 10) / 10;
+export function sharesValid(list) {
+  if (!list.length || !list.every((x) => pctOk(x.pct))) return false;
+  return Math.abs(list.reduce((a, x) => a + x.pct, 0) - 100) < 0.05;
+}
+
+// Ділимо суму виплати за відсотками в цілих доларах; залишок від округлення — тому, в кого найбільша частка.
+export function splitPayout(pool, people) {
+  const out = people.map((x) => ({ ...x, amount: Math.floor((pool * x.pct) / 100) }));
+  // залишок від округлення (кілька доларів) — лише коли відсотки разом рівно 100
+  const rest = pool - out.reduce((a, x) => a + x.amount, 0);
+  if (out.length && rest > 0 && sharesValid(people)) out.reduce((m, x) => (x.pct > m.pct ? x : m), out[0]).amount += rest;
+  return out;
+}
 
 /**
  * store (async):
@@ -39,8 +59,12 @@ export const defaultPoints = (c) => Math.max(1, Math.round(c?.reward?.rep || 5))
  *     status "reviewed" = прийняті й відхилені; userId — звіти, де людина автор або учасник
  * opts.listMembers() → [{ id, name }]   — члени сімʼї (з бота) для вибору учасників
  * opts.onReport(report, contract)       — новий звіт → Discord (помилка не зупиняє звіт)
- * opts.onReview({ report, contract, status, points, reason, reviewer })
- *   — для прийнятого звіту з Е-балами помилка = звіт лишається «на перевірці» (бали мають дійти).
+ * opts.onReview({ report, contract, status, reason, reviewer }) — бот пише в Discord (помилка не зупиняє перевірку)
+ *
+ * Рахунок учасника (долари):
+ *   store.credit(rows) — rows [{ userId, userName, amount, kind, ref, note }]; той самий (ref, userId) двічі не зараховується
+ *   store.wallet(userId) → { balance, earned, history: [{ amount, kind, note, ts }] }
+ *   store.top(limit) → [{ id, name, earned }] — за заробленим за весь час
  */
 export function createContractsApi(store, opts = {}) {
   const now = () => (opts.now ? opts.now() : Date.now());
@@ -80,11 +104,13 @@ export function createContractsApi(store, opts = {}) {
       const people = await members();
       const known = new Map(people.map((m) => [String(m.id), str(m.name, 60)]));
       const ids = [...new Set([u.id, ...(Array.isArray(b.participants) ? b.participants : []).map(String)])].filter(userIdOk).slice(0, MAX_PARTICIPANTS);
+      const shares = b.shares && typeof b.shares === "object" ? b.shares : {};
       const participants = ids.filter((id) => id === u.id || !known.size || known.has(id))
-        .map((id) => ({ id, name: id === u.id ? str(u.name, 60) : known.get(id) || id }));
+        .map((id) => ({ id, name: id === u.id ? str(u.name, 60) : known.get(id) || id, pct: roundPct(shares[id]) }));
+      if (!sharesValid(participants)) fail(400, "bad_shares");
       const report = {
         id: newId(), contractId: c.id, userId: u.id, userName: str(u.name, 60), participants, shots,
-        comment: str(b.comment, 400), status: "pending", ts: now(), points: 0,
+        comment: str(b.comment, 400), status: "pending", ts: now(),
       };
       await store.putReport(report);
       if (opts.onReport) { try { await opts.onReport(report, c); } catch (e) { console.warn("onReport", e); } }
@@ -107,16 +133,34 @@ export function createContractsApi(store, opts = {}) {
       if (r.status !== "pending") fail(409, "already_reviewed");
       const c = await contractOf(r.contractId);
       const accept = !!b.accept;
-      const points = accept ? Math.trunc(num(b.points, 0, 10000, 0)) : 0;
       const reason = str(b.reason, 300);
-      const payload = { report: r, contract: c, status: accept ? "accepted" : "rejected", points, reason, reviewer: { id: u.id, name: str(u.name, 60) } };
-      if (opts.onReview) {
-        try { await opts.onReview(payload); }
-        catch (e) { if (accept && points > 0) fail(503, "bot_unreachable"); console.warn("onReview", e); }
+      const reviewer = { id: u.id, name: str(u.name, 60) };
+      if (accept) {
+        // керівництво може поправити відсоток відділу й відсотки учасників перед прийняттям
+        const pct = Math.round(num(b.payoutPct, 0, 100, payoutPctOf(c)));
+        const shares = b.shares && typeof b.shares === "object" ? b.shares : {};
+        const people = r.participants.map((x) => ({ id: x.id, name: x.name, pct: roundPct(shares[x.id] ?? x.pct) }));
+        if (!sharesValid(people)) fail(400, "bad_shares");
+        const profit = Math.round(num(b.profit, 0, 1e9, c?.reward?.money || 0));
+        const pool = Math.round((profit * pct) / 100);
+        r.participants = splitPayout(pool, people);
+        r.payout = { profit, pct, pool, family: profit - pool, dept: c?.dept || "" };
+        await store.credit(r.participants.filter((x) => x.amount > 0).map((x) => ({
+          userId: x.id, userName: x.name, amount: x.amount, kind: "contract", ref: r.id,
+          note: `${c?.title || r.contractId} · ${x.pct} %`,
+        })));
       }
-      Object.assign(r, { status: payload.status, points, reason, reviewedBy: str(u.name, 60), reviewedAt: now() });
+      Object.assign(r, { status: accept ? "accepted" : "rejected", reason, reviewedBy: reviewer.name, reviewedAt: now() });
       await store.putReport(r);
+      if (opts.onReview) { try { await opts.onReview({ report: r, contract: c, status: r.status, reason, reviewer }); } catch (e) { console.warn("onReview", e); } }
       return { report: r };
+    },
+
+    // Рахунок: баланс, зароблене за весь час, місце в топі, історія
+    "GET /contracts/wallet": async (u) => {
+      const [w, top] = await Promise.all([store.wallet(u.id), store.top(100)]);
+      const i = top.findIndex((x) => x.id === u.id);
+      return { ...w, place: i >= 0 ? i + 1 : 0, ranked: top.length, top: top.slice(0, 10) };
     },
 
     // ---- Керівництво: каталог контрактів ----

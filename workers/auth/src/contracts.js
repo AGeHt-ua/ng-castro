@@ -8,8 +8,18 @@ const ACCESS_TTL_MS = 10 * 60 * 1000;
 const ACCESS_STALE_MS = 24 * 60 * 60 * 1000;
 const MEMBERS_TTL_MS = 10 * 60 * 1000;
 
+// Рахунок учасника в доларах: кожен рядок — зарахування (+) чи списання (−). Створюється сам (0007_wallet.sql).
+const LEDGER_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS ct_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, user_name TEXT NOT NULL DEFAULT '',
+     amount INTEGER NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL)`,
+  "CREATE UNIQUE INDEX IF NOT EXISTS ct_ledger_ref ON ct_ledger (ref, user_id) WHERE ref <> ''",
+  "CREATE INDEX IF NOT EXISTS ct_ledger_user ON ct_ledger (user_id, ts DESC)",
+];
+let ledgerReady = false;
+
 export function d1ContractsStore(db) {
   const all = async (sql, ...a) => (await db.prepare(sql).bind(...a).all()).results || [];
+  const ensureLedger = async () => { if (!ledgerReady) { await db.batch(LEDGER_SCHEMA.map((q) => db.prepare(q))); ledgerReady = true; } };
   const first = (sql, ...a) => db.prepare(sql).bind(...a).first();
   const run = (sql, ...a) => db.prepare(sql).bind(...a).run();
   const rowReport = (r) => ({ ...parse(r.data, {}), id: r.id, contractId: r.run_id, userId: r.user_id, userName: r.user_name, ts: r.ts });
@@ -28,6 +38,25 @@ export function d1ContractsStore(db) {
         id, contractId, userId, userName, ts, JSON.stringify(d));
     },
     async delReport(id) { await run("DELETE FROM ct_contribs WHERE id = ?", id); },
+
+    async credit(rows) {
+      if (!rows.length) return;
+      await ensureLedger();
+      const ts = Date.now();
+      await db.batch(rows.map((x) => db.prepare("INSERT OR IGNORE INTO ct_ledger (user_id, user_name, amount, kind, ref, note, ts) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(x.userId, x.userName || "", Math.trunc(x.amount), x.kind, x.ref || "", x.note || "", ts)));
+    },
+    async wallet(userId) {
+      await ensureLedger();
+      const sum = await first("SELECT COALESCE(SUM(amount), 0) AS balance, COALESCE(SUM(CASE WHEN kind = 'contract' THEN amount ELSE 0 END), 0) AS earned FROM ct_ledger WHERE user_id = ?", userId);
+      const history = (await all("SELECT amount, kind, note, ts FROM ct_ledger WHERE user_id = ? ORDER BY ts DESC, id DESC LIMIT 30", userId));
+      return { balance: Number(sum?.balance) || 0, earned: Number(sum?.earned) || 0, history };
+    },
+    async top(limit) {
+      await ensureLedger();
+      return (await all(`SELECT user_id AS id, MAX(user_name) AS name, SUM(amount) AS earned FROM ct_ledger WHERE kind = 'contract'
+        GROUP BY user_id HAVING earned > 0 ORDER BY earned DESC LIMIT ?`, limit)).map((r) => ({ id: r.id, name: r.name || r.id, earned: Number(r.earned) || 0 }));
+    },
     async listReports({ status, userId, limit }) {
       const n = limit || 50;
       if (userId) {
@@ -95,11 +124,11 @@ const apiFor = (env, callCabinet) => {
           participants: r.participants, comment: r.comment || "", shots: (r.shots || []).map(shotUrl), review_url: `${SITE}/cabinet/#roadmap`,
         });
       },
-      // перевірка → бот нараховує Е-бали кожному учаснику й пише в ЛС
-      onReview: async ({ report, contract, status, points, reason, reviewer }) => {
+      // перевірка → бот пише в ЛС і в аудит (гроші вже на рахунках у D1; points = 0 — Е-балів більше немає)
+      onReview: async ({ report, contract, status, reason, reviewer }) => {
         const { status: code, data } = await callCabinet(env, "report_review", {
           report_id: report.id, user_id: report.userId, contract: contract?.title || report.contractId, participants: report.participants,
-          status, points, reason, reviewer_id: reviewer.id, reviewer_name: reviewer.name,
+          status, points: 0, payout: report.payout || null, reason, reviewer_id: reviewer.id, reviewer_name: reviewer.name,
         });
         if (code !== 200 || !data?.ok) throw new Error(data?.error || "bot_error");
       },

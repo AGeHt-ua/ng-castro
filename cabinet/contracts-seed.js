@@ -3,15 +3,15 @@
 
 export const CONTRACTS_SEED = {
   contracts: [
-    { id: "antibiotic-1", title: "Природний антибіотик I", issuer: "Humane Labs", sort: 10,
+    { id: "antibiotic-1", title: "Природний антибіотик I", issuer: "Humane Labs", sort: 10, dept: "Фарм", payoutPct: 75,
       dialog: "Лабораторії потрібна сировина для антибіотика. Зберіть сироїжки й привезіть мені особисто.",
       goals: [{ name: "Сироїжки", target: 400, unitPrice: 39 }],
       reward: { money: 14000, rep: 5, minMembers: 2, fee: 1000, xp: 50, materials: "" } },
-    { id: "antibiotic-2", title: "Природний антибіотик II", issuer: "Humane Labs", sort: 11,
+    { id: "antibiotic-2", title: "Природний антибіотик II", issuer: "Humane Labs", sort: 11, dept: "Фарм", payoutPct: 75,
       dialog: "Перша партія пройшла випробування. Тепер потрібні мухомори — з них виділяємо активну речовину.",
       goals: [{ name: "Мухомори", target: 700, unitPrice: 40 }],
       reward: { money: 35000, rep: 10, minMembers: 4, fee: 3000, xp: 90, materials: "1000 медичні" } },
-    { id: "antibiotic-3", title: "Природний антибіотик III", issuer: "Humane Labs", sort: 12,
+    { id: "antibiotic-3", title: "Природний антибіотик III", issuer: "Humane Labs", sort: 12, dept: "Фарм", payoutPct: 75,
       dialog: "Запускаємо серійне виробництво. Потрібна велика партія моховиків і рідкісні психоделічні гриби для каталізатора.",
       goals: [{ name: "Моховики", target: 1000, unitPrice: 42 }, { name: "Психоделічні гриби", target: 5 }],
       reward: { money: 82000, rep: 20, minMembers: 6, fee: 8000, xp: 150, materials: "2500 медичні, 1000 технічні" } },
