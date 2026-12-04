@@ -112,6 +112,35 @@ async function listMembers(env, callCabinet) {
   return membersCache.list;
 }
 
+// ---- Панель керівництва: штат з бота (ранги, відділи, активність) + гроші й звіти з D1 ----
+const STAFF_TTL_MS = 60 * 1000;
+const DAY_MS = 24 * 3600 * 1000;
+let staffCache = { at: 0, data: null };
+async function staffPanel(env, userId, callCabinet) {
+  let bot = staffCache.data;
+  if (!bot || Date.now() - staffCache.at > STAFF_TTL_MS) {
+    const { status, data } = await callCabinet(env, "staff", { user_id: userId });
+    if (status !== 200 || !data?.ok) return { status: status === 403 ? 403 : 503, data: { ok: false, error: status === 403 ? "forbidden" : (data?.error || "bot_unreachable") } };
+    bot = data; staffCache = { at: Date.now(), data };
+  }
+  const db = env.GAME_DB;
+  const store = d1ContractsStore(db);
+  await store.wallet("-");                                   // створює ct_ledger, якщо його ще немає
+  const since30 = Date.now() - 30 * DAY_MS;
+  const money = new Map(((await db.prepare(`SELECT user_id, SUM(amount) AS total, SUM(CASE WHEN ts > ? THEN amount ELSE 0 END) AS d30
+    FROM ct_ledger WHERE kind = 'contract' GROUP BY user_id`).bind(since30).all()).results || []).map((r) => [String(r.user_id), r]));
+  const reports = new Map();
+  const rows = (await db.prepare("SELECT data FROM ct_contribs WHERE ts > ? AND json_extract(data, '$.status') = 'accepted'").bind(since30).all()).results || [];
+  for (const r of rows) for (const p of (parse(r.data, {}).participants || [])) reports.set(String(p.id), (reports.get(String(p.id)) || 0) + 1);
+  const pending = await db.prepare("SELECT COUNT(*) AS n FROM ct_contribs WHERE json_extract(data, '$.status') = 'pending'").first();
+  const paid = await db.prepare("SELECT COALESCE(SUM(amount), 0) AS total, COALESCE(SUM(CASE WHEN ts > ? THEN amount ELSE 0 END), 0) AS d30 FROM ct_ledger WHERE kind = 'contract'").bind(since30).first();
+  const members = (bot.members || []).map((m) => {
+    const w = money.get(String(m.id));
+    return { ...m, money: { total: Number(w?.total) || 0, d30: Number(w?.d30) || 0 }, reports30: reports.get(String(m.id)) || 0 };
+  });
+  return { status: 200, data: { ...bot, members, reports: { pending: Number(pending?.n) || 0 }, paid: { total: Number(paid?.total) || 0, d30: Number(paid?.d30) || 0 } } };
+}
+
 let cached = null;
 const apiFor = (env, callCabinet) => {
   if (!cached || cached.db !== env.GAME_DB) {
@@ -121,7 +150,7 @@ const apiFor = (env, callCabinet) => {
       onReport: async (r, c) => {
         await callCabinet(env, "report_new", {
           report_id: r.id, user_id: r.userId, user_name: r.userName, contract: c.title, issuer: c.issuer,
-          participants: r.participants, comment: r.comment || "", shots: (r.shots || []).map(shotUrl), review_url: `${SITE}/cabinet/#roadmap`,
+          participants: r.participants, comment: r.comment || "", shots: (r.shots || []).map(shotUrl), review_url: `${SITE}/cabinet/#reports`,
         });
       },
       // перевірка → бот пише в ЛС і в аудит (гроші вже на рахунках у D1; points = 0 — Е-балів більше немає)
@@ -167,6 +196,11 @@ export async function handleContracts(request, env, url, h) {
     const text = await request.text();
     if (text.length > 100_000) return h.json(request, env, { ok: false, error: "too_big" }, 413);
     try { body = text ? JSON.parse(text) : {}; } catch { return h.json(request, env, { ok: false, error: "bad_json" }, 400); }
+  }
+  if (request.method === "GET" && url.pathname === "/contracts/staff") {
+    if (!info.lead) return h.json(request, env, { ok: false, error: "forbidden" }, 403);
+    const { status, data } = await staffPanel(env, userId, h.callCabinet);
+    return h.json(request, env, data, status);
   }
   const user = { id: userId, name: session.user.name || session.user.username || "Discord", lead: info.lead };
   const { status, data } = await apiFor(env, h.callCabinet)(request.method, url.pathname, body, user);
