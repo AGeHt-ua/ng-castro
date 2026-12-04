@@ -8,6 +8,10 @@ const API = "https://auth.family-castro.com";
 const root = document.getElementById("cbContracts");
 const isDemo = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get("demo");
 
+// Картинка контракту за серією (id «logistics-2» → logistics); власні контракти керівництва — без картинки.
+const ART = new Set(["antibiotic", "clean", "logistics", "darkwater"]);
+const artOf = (c) => { const k = String(c?.id || "").replace(/-\d+$/, ""); return ART.has(k) ? k : c?.job === "fish" ? "darkwater" : ""; };
+const artSrc = (k, small) => `/assets/contracts/${k}${small ? "-s" : ""}.webp?v=1`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("uk-UA").replace(/,/g, " ");
 const fmt = (n) => (Number(n) || 0).toLocaleString("uk-UA", { maximumFractionDigits: 1 });
@@ -128,7 +132,7 @@ function newReport(lead) {
     <aside class="ct-list">
       <input class="ct-search" type="search" placeholder="Пошук контракту…" value="${esc(q)}" data-search>
       ${list.map((x) => `<button class="ct-item ${x.id === sel ? "is-sel" : ""}" data-sel="${x.id}">
-        <span class="ct-item__ico">${x.job === "fish" ? "🎣" : "📄"}</span>
+        <span class="ct-item__ico ${artOf(x) ? "has-art" : ""}">${artOf(x) ? `<img src="${artSrc(artOf(x), true)}" alt="" loading="lazy">` : "📄"}</span>
         <span class="ct-item__txt"><b>${esc(x.title)}</b><small>${esc(x.issuer)}</small></span></button>`).join("") || `<div class="ct-empty">Нічого не знайдено</div>`}
       ${lead ? `<button class="ct-btn ct-btn--ghost ct-add" data-act="new">+ Новий контракт</button>` : ""}
     </aside>
@@ -142,7 +146,7 @@ function reportForm(c, lead) {
   const people = (S.members || []).filter((m) => m.id !== me);
   const shown = people.filter((m) => !mq || m.name.toLowerCase().includes(mq));
   return `
-    <header class="ct-dhead"><div><span class="ct-issuer">${esc(c.issuer)}</span><h3>${esc(c.title)}</h3></div></header>
+    <header class="ct-dhead"><div><span class="ct-issuer">${esc(c.issuer)}</span><h3>${esc(c.title)}</h3></div>${artOf(c) ? `<img class="ct-art" src="${artSrc(artOf(c))}" alt="">` : ""}</header>
     ${c.dialog ? `<blockquote class="ct-dialog">${esc(c.dialog)}</blockquote>` : ""}
     <div class="ct-info">
       ${c.goals?.length ? `<div><h4>Що треба здати в грі</h4><ul class="ct-reward">${c.goals.map((g) => `<li>${esc(g.name)}: <b>${fmt(g.target)}</b>${g.unitPrice ? ` · ${money(g.unitPrice)} за шт.` : ""}</li>`).join("")}</ul></div>` : ""}
