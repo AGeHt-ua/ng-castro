@@ -15,6 +15,8 @@ const EVENTS_AHEAD = 30;
 const EVENT_KEEP_AFTER_S = 2 * 3600;          // подія видна ще 2 год після початку
 const EVENT_MAX_AHEAD_S = 120 * 24 * 3600;
 
+import { ngLight } from "./ng.js";
+
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS live_rally (id TEXT PRIMARY KEY, text TEXT NOT NULL, by_id TEXT, by_name TEXT,
      created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, stopped INTEGER NOT NULL DEFAULT 0)`,
@@ -43,7 +45,7 @@ class LiveError extends Error {
 }
 const fail = (status, message) => { throw new LiveError(status, message); };
 
-async function memberInfo(env, userId, callCabinet) {
+export async function memberInfo(env, userId, callCabinet) {
   const now = Date.now();
   const cached = await env.GAME_DB.prepare("SELECT ok, lead, checked_at FROM ct_access WHERE user_id = ?").bind(userId).first();
   if (cached && now - Number(cached.checked_at) < ACCESS_TTL_MS) return { ok: !!cached.ok, lead: !!cached.lead };
@@ -85,7 +87,8 @@ async function eventsList(db) {
   return rows.map((r) => ({ id: r.id, title: r.title, note: r.note || "", starts_at: Number(r.starts_at), by_name: r.by_name || "" }));
 }
 
-const state = async (db, user) => ({ can_lead: user.lead, rally: await rallyFor(db, user), events: await eventsList(db) });
+// ng — коротко про війни сімей з API NG (ng.js): застосунок нагадує про війни й показує результат.
+const state = async (db, user, env) => ({ can_lead: user.lead, rally: await rallyFor(db, user), events: await eventsList(db), ng: await ngLight(env).catch(() => null) });
 
 const ACTIONS = {
   async rally_start(db, user, body) {
@@ -155,15 +158,16 @@ export async function handleLive(request, env, url, h) {
   const user = { id: String(session.user.id), name: str(session.user.name || session.user.username || "Discord", 60), lead: info.lead };
   try {
     if (request.method === "GET" && url.pathname === "/live/state") {
-      return h.json(request, env, { ok: true, ...(await state(db, user)) });
+      return h.json(request, env, { ok: true, ...(await state(db, user, env)) });
     }
     if (request.method === "POST" && url.pathname === "/live/action") {
       let body;
       try { body = await request.json(); } catch { body = null; }
-      const action = ACTIONS[String(body?.action || "")];
+      const name = String(body?.action || "");
+      const action = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : null;
       if (!action) return h.json(request, env, { ok: false, error: "invalid_action" }, 400);
       const result = await action(db, user, body);
-      return h.json(request, env, { ok: true, ...result, ...(await state(db, user)) });
+      return h.json(request, env, { ok: true, ...result, ...(await state(db, user, env)) });
     }
     return h.json(request, env, { ok: false, error: "not_found" }, 404);
   } catch (error) {

@@ -1,0 +1,183 @@
+/* ===== Кабінет → «Війна сімей» (дані сервера NG, cabinet/ng.js) ===== */
+.ng-app{ --ng-win:#22c55e; --ng-loss:#ff2a3d; --ng-draw:#94a3b8; --ng-live:#f2b84b; }
+
+.ng-bar{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:0 0 14px; font-size:12px; color:var(--c-dim); }
+.ng-live{ display:inline-flex; align-items:center; gap:8px; font-weight:800; letter-spacing:.24em; text-transform:uppercase; color:var(--c-muted); font-size:11px; }
+.ng-live i{ width:8px; height:8px; border-radius:50%; background:var(--ng-win); box-shadow:0 0 0 0 rgba(34,197,94,.6); animation:ngPing 2s infinite; }
+@keyframes ngPing{ 70%{ box-shadow:0 0 0 8px rgba(34,197,94,0); } 100%{ box-shadow:0 0 0 0 rgba(34,197,94,0); } }
+.ng-kinds{ margin-bottom:18px; }
+.ng-muted{ color:var(--c-dim); font-size:13px; }
+.ng-err{ color:#f38b91; border-color:rgba(224,24,45,.4); }
+
+/* Тег сімʼї в її кольорі */
+.ng-tag{ --tag:#777; display:inline-block; padding:2px 7px; margin:0 4px; border:1px solid var(--tag); color:var(--tag); background:color-mix(in srgb, var(--tag) 14%, transparent);
+  font:800 10px/1.4 ui-monospace, Consolas, monospace; letter-spacing:.12em; text-transform:uppercase; vertical-align:middle; clip-path:polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+.ng-tag--none{ --tag:#555; }
+.ng-dot{ --tag:#777; width:14px; height:14px; flex:none; border-radius:50%; background:var(--tag); box-shadow:0 0 12px color-mix(in srgb, var(--tag) 60%, transparent); }
+.ng-dot--big{ width:54px; height:54px; }
+.ng-delta{ font-style:normal; font-size:11px; font-weight:800; color:var(--c-dim); white-space:nowrap; }
+.ng-delta.is-up{ color:var(--ng-win); }
+.ng-delta.is-down{ color:var(--ng-loss); }
+
+/* Шапка сімʼї */
+.ng-hero{ position:relative; display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:22px; padding:22px 26px; margin-bottom:14px;
+  background:linear-gradient(110deg, rgba(224,24,45,.18), rgba(12,12,15,.82) 45%); border:1px solid var(--cb-line); overflow:hidden; }
+.ng-hero::after{ content:"NG"; position:absolute; right:150px; top:50%; transform:translateY(-50%); font:400 140px/1 var(--c-display); color:rgba(255,255,255,.03); pointer-events:none; }
+.ng-hero__logo img{ width:72px; height:72px; object-fit:contain; filter:drop-shadow(0 0 18px rgba(224,24,45,.5)); }
+.ng-hero__name{ margin:6px 0 4px; font:400 clamp(28px, 4vw, 40px)/1 var(--c-display); text-transform:uppercase; letter-spacing:.03em; }
+.ng-hero__name .ng-tag{ font-size:12px; }
+.ng-hero__sub{ color:var(--c-muted); font-size:13px; }
+.ng-hero__rank{ text-align:right; display:grid; justify-items:end; gap:2px; }
+.ng-hero__rank span{ font-size:11px; font-weight:800; letter-spacing:.2em; text-transform:uppercase; color:var(--c-dim); }
+.ng-hero__rank b{ font:400 58px/1 var(--c-display); color:#fff; text-shadow:0 0 24px rgba(224,24,45,.55); }
+
+.ng-stats .cb-stat b em{ font-style:normal; color:var(--c-dim); margin:0 4px; }
+.ng-stat__sub{ display:block; margin-top:6px; font-size:12px; color:var(--c-muted); }
+
+.ng-grid{ display:grid; grid-template-columns:repeat(12, minmax(0, 1fr)); gap:14px; margin-top:14px; }
+.ng-next{ grid-column:span 7; } .ng-last{ grid-column:span 5; } .ng-seasons{ grid-column:span 5; } .ng-topfam{ grid-column:span 7; }
+.ng-grid--2 > *{ grid-column:span 6; }
+.ng-more{ margin-top:14px; }
+.ng-gap{ justify-content:center; color:var(--c-dim); background:none !important; padding:0 !important; }
+.cb-top .ng-tag{ font-size:9px; }
+.cb-top img{ border-radius:8px; }
+
+/* Найближчі війни */
+.ng-list{ list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+.ng-war{ display:grid; grid-template-columns:auto 1fr auto; grid-template-areas:"side vs time" "side sq time"; column-gap:14px; row-gap:4px; align-items:center;
+  padding:12px 14px; background:rgba(255,255,255,.03); border:1px solid var(--cb-line); border-left:3px solid var(--c-red); }
+.ng-war.is-live{ border-left-color:var(--ng-live); background:rgba(242,184,75,.07); }
+.ng-war__side{ grid-area:side; font:400 16px/1 var(--c-display); letter-spacing:.08em; text-transform:uppercase; padding:8px 10px; border:1px solid currentColor; }
+.ng-war__side.is-atk{ color:var(--c-red-hot); } .ng-war__side.is-def{ color:#6aa5ff; }
+.ng-war__vs{ grid-area:vs; font-size:14px; } .ng-war__vs b{ font-weight:800; }
+.ng-war__sq{ grid-area:sq; font-size:12px; color:var(--c-muted); }
+.ng-war__time{ grid-area:time; text-align:right; font-size:12px; color:var(--c-muted); }
+.ng-war__time b{ display:block; margin-top:3px; font:400 22px/1 var(--c-display); color:#fff; letter-spacing:.04em; font-variant-numeric:tabular-nums; }
+.ng-pulse{ color:var(--ng-live) !important; animation:ngBlink 1.2s steps(2) infinite; }
+@keyframes ngBlink{ 50%{ opacity:.45; } }
+
+/* Рахунок останньої війни */
+.ng-score{ display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:10px; padding:16px 10px; background:radial-gradient(ellipse at center, rgba(224,24,45,.12), transparent 70%); }
+.ng-score--win{ background:radial-gradient(ellipse at center, rgba(34,197,94,.14), transparent 70%); }
+.ng-score__team{ text-align:center; } .ng-score__team small{ display:block; font-size:11px; font-weight:800; letter-spacing:.2em; text-transform:uppercase; color:var(--c-dim); }
+.ng-score__team b{ font:400 64px/1 var(--c-display); }
+.ng-score__mid{ text-align:center; display:grid; gap:8px; justify-items:center; } .ng-score__mid small{ color:var(--c-dim); font-size:12px; }
+.ng-res{ display:inline-block; padding:5px 12px; font:400 15px/1 var(--c-display); letter-spacing:.12em; text-transform:uppercase; border:1px solid currentColor; }
+.ng-res--win{ color:var(--ng-win); background:rgba(34,197,94,.1); } .ng-res--loss{ color:var(--ng-loss); background:rgba(224,24,45,.1); }
+.ng-res--draw{ color:var(--ng-draw); } .ng-res--live{ color:var(--ng-live); } .ng-res--soon{ color:#6aa5ff; }
+.ng-mvp{ list-style:none; margin:10px 0 0; padding:0; display:grid; gap:6px; }
+.ng-mvp li{ display:flex; align-items:center; gap:10px; padding:8px 10px; background:rgba(255,255,255,.03); }
+.ng-mvp b{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ng-mvp em{ font-style:normal; font-size:12px; color:var(--c-muted); }
+
+/* Сезони */
+.ng-bars{ display:flex; align-items:flex-end; gap:12px; height:200px; padding-top:8px; }
+.ng-bars__col{ flex:1; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:6px; }
+.ng-bars__col b{ font:400 18px/1 var(--c-display); color:var(--c-muted); }
+.ng-bars__bar{ width:100%; max-width:46px; height:var(--h); background:linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,.05)); transition:height .8s cubic-bezier(.2,.7,.2,1); }
+.ng-bars__col.is-now .ng-bars__bar{ background:linear-gradient(180deg, var(--c-red-hot), rgba(224,24,45,.25)); box-shadow:0 0 20px rgba(224,24,45,.4); }
+.ng-bars__col.is-now b{ color:#fff; }
+.ng-bars__col small{ font-size:11px; color:var(--c-dim); font-weight:700; } .ng-bars__col em{ font-style:normal; font-size:11px; color:var(--c-muted); }
+
+/* Панель інструментів і перемикачі */
+.ng-toolbar{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:14px; }
+.ng-seg{ display:inline-flex; flex-wrap:wrap; padding:3px; background:rgba(255,255,255,.03); border:1px solid var(--cb-line); }
+.ng-seg button{ border:0; background:none; color:var(--c-muted); padding:8px 14px; font:700 13px/1 inherit; cursor:pointer; transition:color .2s, background .2s; }
+.ng-seg button:hover{ color:#fff; }
+.ng-seg button.is-on{ color:#fff; background:linear-gradient(180deg, rgba(224,24,45,.32), rgba(224,24,45,.1)); box-shadow:inset 0 -2px 0 var(--c-red); }
+
+/* Картки воєн */
+.ng-wars{ display:grid; gap:10px; }
+.ng-wcard{ position:relative; padding:16px 18px; background:var(--cb-card); border:1px solid var(--cb-line); border-left:3px solid var(--ng-draw); }
+.ng-wcard--win{ border-left-color:var(--ng-win); } .ng-wcard--loss{ border-left-color:var(--ng-loss); } .ng-wcard--live{ border-left-color:var(--ng-live); } .ng-wcard--soon{ border-left-color:#6aa5ff; }
+.ng-wcard .cb-corners i{ opacity:0; transition:opacity .2s; } .ng-wcard:hover .cb-corners i{ opacity:1; }
+.ng-wcard__head{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.ng-wcard__vs{ flex:1; min-width:200px; } .ng-wcard__vs b{ font-weight:800; }
+.ng-wcard__when{ font-size:12px; color:var(--c-dim); }
+.ng-wcard__row{ display:flex; align-items:baseline; gap:16px; margin-top:10px; flex-wrap:wrap; }
+.ng-wcard__score{ font:400 30px/1 var(--c-display); letter-spacing:.04em; } .ng-wcard__score b{ font-weight:400; }
+.ng-details{ margin-top:12px; } .ng-details summary{ cursor:pointer; color:var(--c-muted); font-size:13px; font-weight:700; }
+.ng-details summary:hover{ color:#fff; }
+.ng-tbls{ display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:12px; }
+.ng-tbl h4{ margin:0 0 6px; font:400 16px/1 var(--c-display); letter-spacing:.08em; text-transform:uppercase; color:var(--c-muted); }
+.ng-tbl table, .ng-fighters{ width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+.ng-tbl th, .ng-tbl td, .ng-fighters th, .ng-fighters td{ padding:7px 8px; text-align:right; border-bottom:1px solid rgba(255,255,255,.05); white-space:nowrap; }
+.ng-tbl th:first-child, .ng-tbl td:first-child, .ng-fighters th:nth-child(2), .ng-fighters td:nth-child(2), .ng-fighters th:nth-child(3), .ng-fighters td:nth-child(3){ text-align:left; }
+.ng-tbl th, .ng-fighters th{ font-size:10px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:var(--c-dim); }
+
+/* Стрічка воєн сервера */
+.ng-feed{ display:grid; grid-template-columns:1fr auto 1fr auto; align-items:center; gap:12px; padding:10px 14px; background:rgba(255,255,255,.025); border:1px solid var(--cb-line); }
+.ng-feed.is-ours{ border-color:rgba(224,24,45,.55); background:rgba(224,24,45,.07); }
+.ng-fside{ display:flex; align-items:center; gap:4px; min-width:0; } .ng-fside b{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ng-fside:last-of-type{ justify-content:flex-end; }
+.ng-fside > b:last-child{ margin-left:10px; font:400 22px/1 var(--c-display); color:var(--c-muted); }
+.ng-fside.is-win > b:last-child{ color:var(--ng-win); }
+.ng-feed__vs{ font:400 14px/1 var(--c-display); color:var(--c-dim); letter-spacing:.1em; }
+.ng-feed__meta{ font-size:12px; color:var(--c-dim); text-align:right; }
+
+/* Карта квадратів */
+.ng-mapwrap{ display:grid; grid-template-columns:minmax(0, 1fr) 320px; gap:14px; }
+.ng-map{ height:min(72vh, 720px); border-radius:0 !important; border-color:var(--cb-line) !important; }
+.ng-side{ display:grid; gap:14px; align-content:start; }
+.ng-side__card{ padding:16px; background:var(--cb-card); border:1px solid var(--cb-line); }
+.ng-side__card h4{ margin:0 0 12px; font:400 20px/1 var(--c-display); letter-spacing:.06em; text-transform:uppercase; display:flex; align-items:center; gap:8px; }
+.ng-side .cb-dl{ display:grid; grid-template-columns:auto 1fr; gap:6px 12px; margin:0; font-size:13px; }
+.ng-side .cb-dl dt{ color:var(--c-dim); } .ng-side .cb-dl dd{ margin:0; }
+.ng-owners{ list-style:none; margin:0; padding:0; display:grid; gap:6px; font-size:13px; }
+.ng-owners li{ display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; gap:8px; padding:6px 8px; }
+.ng-owners li.is-me{ background:rgba(224,24,45,.12); outline:1px solid rgba(224,24,45,.5); }
+.ng-owners em{ font-style:normal; color:var(--c-dim); font-size:11px; }
+.ng-legend{ display:flex; flex-wrap:wrap; gap:10px 16px; font-size:12px; }
+.lg{ display:inline-block; width:14px; height:14px; margin-right:6px; vertical-align:-2px; border:2px solid; }
+.lg--ours{ border-color:#ff3347; background:rgba(224,24,45,.45); } .lg--war{ border-color:#f2b84b; background:rgba(242,184,75,.3); }
+.lg--free{ border-color:rgba(255,255,255,.35); background:rgba(255,255,255,.04); } .lg--frozen{ border-color:#7dd3fc; background:rgba(125,211,252,.18); }
+
+.map__shape.sharp{ stroke-linejoin:miter; stroke-width:calc(1.2px * var(--k,1)); filter:none; }
+.map__shape.ng-owned{ fill:color-mix(in srgb, var(--fill, #888) 34%, transparent); stroke:color-mix(in srgb, var(--fill, #888) 85%, #000); }
+.map__shape.ng-free{ fill:rgba(255,255,255,.03); stroke:rgba(255,255,255,.28); stroke-dasharray:calc(4px * var(--k,1)) calc(3px * var(--k,1)); }
+.map__shape.ng-frozen{ fill:rgba(125,211,252,.16); stroke:#7dd3fc; }
+.map__shape.ng-ours{ fill:rgba(224,24,45,.45); stroke:#ff3347; stroke-width:calc(2px * var(--k,1)); filter:drop-shadow(0 0 calc(5px * var(--k,1)) rgba(255,51,71,.8)); }
+.map__shape.ng-war{ fill:rgba(242,184,75,.28); stroke:#f2b84b; stroke-width:calc(2px * var(--k,1)); animation:ngWar 1.4s ease-in-out infinite; }
+@keyframes ngWar{ 50%{ fill:rgba(242,184,75,.08); } }
+.map__shape.ng-bbox{ fill:none; stroke:none; pointer-events:none; }
+.map__shape.ng-t-special{ stroke-width:calc(2.4px * var(--k,1)); }
+.map__shape.sharp:hover{ fill-opacity:1; stroke:#fff; }
+.map__shape.sharp.sel{ stroke:#fff; stroke-width:calc(3px * var(--k,1)); stroke-dasharray:none; animation:none; filter:drop-shadow(0 0 calc(8px * var(--k,1)) rgba(255,255,255,.8)); }
+
+/* Бійці */
+.ng-tblwrap{ overflow-x:auto; background:var(--cb-card); border:1px solid var(--cb-line); padding:6px 10px; }
+.ng-fighters tr.is-me td{ background:rgba(224,24,45,.1); }
+.ng-fighters tbody tr:hover td{ background:rgba(255,255,255,.03); }
+.ng-pos{ font:400 18px/1 var(--c-display); color:var(--c-dim); }
+.ng-fighters tbody tr:nth-child(1) .ng-pos{ color:var(--cb-gold); } .ng-fighters tbody tr:nth-child(2) .ng-pos{ color:#d9dde3; } .ng-fighters tbody tr:nth-child(3) .ng-pos{ color:#d08a4f; }
+.ng-link{ padding:5px 10px; border:1px solid var(--c-red); background:rgba(224,24,45,.12); color:#fff; font:700 12px/1 inherit; cursor:pointer; }
+.ng-link:hover{ background:var(--c-red); } .ng-link--lead{ border-color:var(--cb-line); background:rgba(255,255,255,.05); }
+
+/* Розвідка */
+.ng-scout{ display:flex; gap:10px; margin-bottom:12px; }
+.ng-scout input{ flex:1; max-width:340px; padding:12px 14px; background:rgba(255,255,255,.04); border:1px solid var(--cb-line); color:#fff; font:700 14px/1 inherit; letter-spacing:.08em; text-transform:uppercase; }
+.ng-scout input:focus{ outline:none; border-color:var(--c-red); }
+.ng-chips{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+.ng-chip{ padding:7px 10px; background:rgba(255,255,255,.03); border:1px solid var(--cb-line); color:var(--c-muted); font:600 13px/1 inherit; cursor:pointer; }
+.ng-chip:hover{ color:#fff; border-color:rgba(224,24,45,.6); }
+.ng-rival__head{ display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:18px; margin-bottom:16px; }
+.ng-rival__head img{ width:54px; height:54px; object-fit:contain; }
+.ng-rival__head h3{ margin:6px 0 4px; font:400 30px/1 var(--c-display); text-transform:uppercase; }
+.ng-rival h4{ margin:20px 0 10px; font:400 18px/1 var(--c-display); letter-spacing:.08em; text-transform:uppercase; color:var(--c-muted); }
+.ng-kv{ display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
+.ng-kv div{ padding:14px; background:rgba(255,255,255,.03); border:1px solid var(--cb-line); text-align:center; }
+.ng-kv b{ display:block; font:400 30px/1 var(--c-display); } .ng-kv span{ font-size:11px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:var(--c-dim); }
+
+@media (max-width:1100px){
+  .ng-next, .ng-last, .ng-seasons, .ng-topfam, .ng-grid--2 > *{ grid-column:span 12; }
+  .ng-mapwrap{ grid-template-columns:1fr; }
+}
+@media (max-width:820px){
+  .ng-stats{ grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .ng-hero{ grid-template-columns:auto 1fr; } .ng-hero__rank{ grid-column:1 / -1; justify-items:start; text-align:left; }
+  .ng-hero::after{ display:none; }
+  .ng-tbls{ grid-template-columns:1fr; }
+  .ng-kv{ grid-template-columns:repeat(2, 1fr); }
+  .ng-war{ grid-template-columns:1fr; grid-template-areas:"side" "vs" "sq" "time"; } .ng-war__side{ justify-self:start; } .ng-war__time{ text-align:left; }
+  .ng-feed{ grid-template-columns:1fr; } .ng-fside:last-of-type{ justify-content:flex-start; } .ng-feed__meta{ text-align:left; }
+  .ng-map{ height:60vh; }
+}

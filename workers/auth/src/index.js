@@ -1,6 +1,7 @@
 import * as Empire from "./empire.js";
 import { handleContracts } from "./contracts.js";
-import { handleLive } from "./live.js";
+import { handleLive, memberInfo } from "./live.js";
+import { handleNg, ngTick } from "./ng.js";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
 const STATE_TTL_SECONDS = 10 * 60;
@@ -313,7 +314,12 @@ const handleGame = async (request, env, url) => {
 };
 
 export default {
-  async fetch(request, env) {
+  // Cron Trigger (раз на хвилину): збирач даних сервера NG — ng.js
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(ngTick(env, { callCabinet }).catch((e) => console.error("ng tick", e)));
+  },
+
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS") {
@@ -396,6 +402,7 @@ export default {
     }
 
     if (url.pathname.startsWith("/game/")) return handleGame(request, env, url);
+    if (url.pathname.startsWith("/ng/")) return handleNg(request, env, url, { getSession, callCabinet, json, memberInfo }, ctx);
     if (url.pathname.startsWith("/live/")) return handleLive(request, env, url, { getSession, callCabinet, json });
     if (url.pathname.startsWith("/contracts/")) return handleContracts(request, env, url, { getSession, callCabinet, json });
 

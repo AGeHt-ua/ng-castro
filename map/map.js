@@ -235,7 +235,10 @@ export function mountMap(el, opts = {}) {
     const sv = (pt) => { const q = project({ x: pt[0], y: pt[1] }, style); return [q.x * 10, q.y * 10]; };
     const cls = (s) => `${s.water} ${s.id === o.selected ? "sel" : ""} ${o.selected && o.dimOthers && s.id !== o.selected ? "dim" : ""}`;
     const editing = (s) => o.edit && s.id === o.edit.id;
-    const shapes = spots.filter((s) => hasShape(s) && !editing(s)).map((s) => `<path class="map__shape ${cls(s)}" data-id="${s.id}" d="${smoothPath(s.shape.map(sv))}"/>`).join("");
+    // s.sharp — прямі грані (квадрати війни сімей), s.fill — власний колір (колір сімʼї-власника)
+    const pathOf = (s) => s.sharp ? "M" + s.shape.map(sv).map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join("L") + "Z" : smoothPath(s.shape.map(sv));
+    const paint = (s) => (/^#[0-9a-f]{6}$/i.test(s.fill || "") ? ` style="--fill:${s.fill}"` : "");
+    const shapes = spots.filter((s) => hasShape(s) && !editing(s)).map((s) => `<path class="map__shape ${cls(s)}${s.sharp ? " sharp" : ""}" data-id="${s.id}"${paint(s)} d="${pathOf(s)}"/>`).join("");
     stage.innerHTML = bg + `<svg class="map__shapes" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${shapes}<g class="map__editg"></g></svg>` + spots.map((s) => {
       if (editing(s)) return "";
       const shaped = hasShape(s);
@@ -293,7 +296,7 @@ export function mountMap(el, opts = {}) {
       }
     }
     const spot = e.target.closest(".map__spot") || e.target.closest(".map__shape[data-id]");
-    drag = { p: local(e), tx, ty, spot: o.editable && spot ? spot.dataset.id : null };
+    drag = { p: local(e), tx, ty, spot: o.editable && spot ? spot.dataset.id : null, hit: spot ? spot.dataset.id : null };
     moved = false; el.setPointerCapture(e.pointerId);
   };
   const onMove = (e) => {
@@ -339,8 +342,10 @@ export function mountMap(el, opts = {}) {
     if (o.edit && o.edit.mode !== "view") return;
     if (d.spot && moved && d.pos) { o.onMove?.(d.spot, d.pos); return; }
     if (moved) return;
+    // після setPointerCapture ціль pointerup — сама карта, тож точка/контур запамʼятовуються в pointerdown
     const spot = e.target.closest(".map__spot") || e.target.closest(".map__shape[data-id]");
-    if (spot) { o.onSelect?.(spot.dataset.id); return; }
+    const hit = spot?.dataset.id || d.hit;
+    if (hit) { o.onSelect?.(hit); return; }
     if (o.editable && o.onPlace) o.onPlace(toPct(local(e)));
   };
   const onWheel = (e) => { e.preventDefault(); pendingFocus = null; const p = local(e); zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, p.x, p.y); };
