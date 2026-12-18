@@ -6,14 +6,29 @@
   const STATS_URL = "https://api.family-castro.com/api/family/stats";
   const WIDGET_URL = "https://discord.com/api/guilds/920571973535428628/widget.json";
 
+  const NG_URL = "https://auth.family-castro.com/ng/public";
+
+  // скільки людей у сімʼї — склад у грі з сервера NG (воркер збирає раз на хвилину)
+  async function updateMembers(){
+    try {
+      const r = await fetch(NG_URL, { cache: "no-store" });
+      if (!r.ok) return false;
+      const j = await r.json();
+      if (typeof j.members !== "number") return false;
+      totalEl.textContent = j.members;
+      return true;
+    } catch (e) { return false; }
+  }
+
   async function updateStats(){
+    const hasMembers = await updateMembers();
     // 1) власний API дає total + online
     try {
       const r = await fetch(STATS_URL, { cache: "no-store" });
       if (r.ok) {
         const j = await r.json();
         if (typeof j.online === "number") onlineEl.textContent = j.online;
-        if (typeof j.total === "number") totalEl.textContent = j.total;
+        if (typeof j.total === "number" && !hasMembers) totalEl.textContent = j.total;
         return;
       }
     } catch (e) {}

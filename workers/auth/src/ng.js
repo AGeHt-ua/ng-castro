@@ -301,6 +301,15 @@ const linksMap = async (db) => Object.fromEntries(((await db.prepare("SELECT cha
 
 // ---- маршрути ----
 export async function handleNg(request, env, url, h, ctx) {
+  // публічне: склад сімʼї в грі для сторінки «Сімʼя» (дані й так публічні в API NG)
+  if (request.method === "GET" && url.pathname === "/ng/public") {
+    if (!env.GAME_DB) return h.json(request, env, { ok: false, error: "not_configured" }, 503);
+    await ensureSchema(env.GAME_DB);
+    const fam = await getCache(env.GAME_DB, "family");
+    const f = fam?.data;
+    return h.json(request, env, f ? { ok: true, name: f.name, tag: f.tag, members: f.members, rank: f.rank, rating: f.rating, updated: fam.at }
+      : { ok: false, error: "no_data" }, f ? 200 : 503, { "Cache-Control": "public, max-age=60" });
+  }
   const session = await h.getSession(request, env);
   if (!session) return h.json(request, env, { ok: false, error: "unauthorized" }, 401);
   if (!env.GAME_DB) return h.json(request, env, { ok: false, error: "not_configured" }, 503);
