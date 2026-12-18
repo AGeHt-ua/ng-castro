@@ -17,7 +17,7 @@
   "vars": {
     "NG_SERVER": "ua01",
     // Наша сімʼя в API NG: NG_FAMILY_TAG (тег) або NG_FAMILY_ID (точніше, якщо тег не унікальний).
-    "NG_FAMILY_TAG": "CASTRO",
+    "NG_FAMILY_TAG": "CSTR",
     "SITE_ORIGINS": "https://family-castro.com,https://www.family-castro.com",
     "COOKIE_DOMAIN": ".family-castro.com",
     "OAUTH_REDIRECT_URI": "https://auth.family-castro.com/auth/callback",
