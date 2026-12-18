@@ -81,8 +81,13 @@ const constantTimeEqual = (a, b) => {
   return difference === 0;
 };
 
-const makeState = async (env, returnUrl) => {
-  const payload = base64UrlEncode(JSON.stringify({ returnUrl, exp: Date.now() + STATE_TTL_SECONDS * 1000, nonce: randomToken(16) }));
+// The nonce inside the signed state is also set as a cookie on /auth/login, so a callback URL only
+// works in the browser that started the login (stops login CSRF with someone else's callback link).
+const OAUTH_NONCE_COOKIE = "castro_oauth";
+const oauthNonceCookie = (nonce, maxAge) => `${OAUTH_NONCE_COOKIE}=${nonce}; Path=/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+
+const makeState = async (env, returnUrl, nonce) => {
+  const payload = base64UrlEncode(JSON.stringify({ returnUrl, exp: Date.now() + STATE_TTL_SECONDS * 1000, nonce }));
   const signature = base64UrlEncode(await hmac(env.OAUTH_STATE_SECRET, payload));
   return `${payload}.${signature}`;
 };
@@ -330,7 +335,8 @@ export default {
     if (request.method === "GET" && url.pathname === "/auth/login") {
       if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET || !env.OAUTH_STATE_SECRET || !env.OAUTH_REDIRECT_URI) return json(request, env, { ok: false, error: "OAuth is not configured" }, 500);
       const returnUrl = safeReturnUrl(url.searchParams.get("return"), env);
-      const state = await makeState(env, returnUrl);
+      const nonce = randomToken(16);
+      const state = await makeState(env, returnUrl, nonce);
       const authorizeUrl = new URL("https://discord.com/oauth2/authorize");
       authorizeUrl.search = new URLSearchParams({
         client_id: env.DISCORD_CLIENT_ID,
@@ -340,13 +346,18 @@ export default {
         state,
         prompt: "none",
       }).toString();
-      return Response.redirect(authorizeUrl.toString(), 302);
+      return new Response(null, { status: 302, headers: { Location: authorizeUrl.toString(), "Set-Cookie": oauthNonceCookie(nonce, STATE_TTL_SECONDS), "Cache-Control": "no-store" } });
     }
 
     if (request.method === "GET" && url.pathname === "/auth/callback") {
       const state = await verifyState(env, url.searchParams.get("state"));
       const code = url.searchParams.get("code");
       if (!state || !code) return new Response("Invalid or expired authorization request.", { status: 400 });
+      const cookieNonce = readCookie(request, OAUTH_NONCE_COOKIE);
+      if (!state.nonce || !cookieNonce || cookieNonce !== state.nonce) {
+        // Not the browser that started this login (or the cookie expired): send it back to start again.
+        return new Response(null, { status: 302, headers: { Location: state.returnUrl, "Set-Cookie": oauthNonceCookie("", 0), "Cache-Control": "no-store" } });
+      }
 
       const tokenResponse = await fetch("https://discord.com/api/v10/oauth2/token", {
         method: "POST",
@@ -367,7 +378,10 @@ export default {
       const sessionId = randomToken(32);
       const user = publicUser(discordUser);
       await env.SESSIONS.put(`session:${sessionId}`, JSON.stringify(user), { expirationTtl: SESSION_TTL_SECONDS });
-      return new Response(null, { status: 302, headers: { Location: state.returnUrl, "Set-Cookie": sessionCookie(env, sessionId, SESSION_TTL_SECONDS), "Cache-Control": "no-store" } });
+      const headers = new Headers({ Location: state.returnUrl, "Cache-Control": "no-store" });
+      headers.append("Set-Cookie", sessionCookie(env, sessionId, SESSION_TTL_SECONDS));
+      headers.append("Set-Cookie", oauthNonceCookie("", 0));
+      return new Response(null, { status: 302, headers });
     }
 
     if (request.method === "GET" && url.pathname === "/auth/app") {

@@ -12,7 +12,7 @@
   <!-- Open Graph / Discord / Telegram -->
   <meta property="og:title" content="Family Castro • Офіційний сайт" />
   <meta property="og:description" content="Офіційна сторінка родини Family Castro • NG GTA 5." />
-  <meta property="og:image" content="https://family-castro.com/assets/image01.png" />
+  <meta property="og:image" content="https://family-castro.com/assets/og-home.jpg" />
   <meta property="og:url" content="https://family-castro.com/" />
   <meta property="og:type" content="website" />
 
@@ -20,6 +20,7 @@
   <meta name="twitter:card" content="summary_large_image" />
 
   <link rel="icon" type="image/png" href="/assets/logo.png" />
+  <link rel="preload" as="image" href="/assets/bg-poster.jpg" fetchpriority="high">
   <script>document.documentElement.classList.add("home-intro-pending");</script>
 
   <!-- Шрифт заголовків головної -->
@@ -29,9 +30,9 @@
 
   <!-- CSS -->
   <link rel="stylesheet" href="/styles.css?v=20260926">
-  <link rel="stylesheet" href="/home.css?v=20260926m">
+  <link rel="stylesheet" href="/home.css?v=20261218f">
   <link rel="stylesheet" href="/auth.css?v=20260926b">
-  <link rel="stylesheet" href="/profile.css?v=20261116">
+  <link rel="stylesheet" href="/profile.css?v=20261218">
   <link rel="stylesheet" href="/auth-dock.css?v=20260926">
   <link rel="stylesheet" href="/page-transition.css?v=20260926">
   <script src="/page-transition.js?v=20260926"></script>
@@ -78,7 +79,7 @@
   <!-- Кадр, що «прилипає» до екрана: логотип-вікно → повне відео → меню -->
   <div class="hero-stage" id="heroStage">
     <div class="hero-bg">
-      <video autoplay muted loop playsinline preload="auto" aria-hidden="true">
+      <video autoplay muted loop playsinline preload="auto" poster="/assets/bg-poster.jpg" aria-hidden="true">
         <source src="/assets/bg.mp4" type="video/mp4">
       </video>
     </div>
@@ -150,7 +151,7 @@
 </div>
   
 <script src="/auth.js?v=20260926" defer></script>
-<script src="/authtip.js?v=20260926" defer></script>
+<script src="/authtip.js?v=20261218" defer></script>
 <script src="/profile.js?v=20261116" defer></script>
 <script>
 (function(){
@@ -218,8 +219,8 @@
   video.addEventListener("loadeddata", onReady, { once: true });
   video.addEventListener("canplay", onReady, { once: true });
 
-  // Підстраховка: навіть якщо відео глючить/мережа слабка — не тримаємо вічно
-  setTimeout(hide, 7000);
+  // Підстраховка: на слабкій мережі показуємо постер відео замість довгого лоадера
+  setTimeout(hide, 2500);
 
   // Якщо вкладка схована — не блокуємо користувача лоадером
   document.addEventListener("visibilitychange", () => {
@@ -231,7 +232,7 @@
 })();
 </script>
   
-<script src="/home.js?v=20260926m"></script>
+<script src="/home.js?v=20261218d"></script>
 <script src="/button-fx.js?v=20260926"></script>
 <script src="/cursor.js?v=20260926"></script>
 </body>

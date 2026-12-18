@@ -209,7 +209,7 @@
     // Посвідчення: фото, імʼя, звання, відділ, статик і «штрихкод» зі статика
     $("cbIdAva").src = safeUrl(m.avatar) || "/assets/castro-logo.webp";
     $("cbIdName").textContent = fullName || m.display_name || "Учасник";
-    $("cbIdRank").innerHTML = rank ? `<i>${rank.level}</i>${esc(rank.name)}${rank.title ? `<small>${esc(rank.title)}</small>` : ""}` : `<i>—</i>Без звання`;
+    $("cbIdRank").innerHTML = rank ? `<i>${esc(rank.level)}</i>${esc(rank.name)}${rank.title ? `<small>${esc(rank.title)}</small>` : ""}` : `<i>—</i>Без звання`;
     $("cbIdDept").textContent = deptName || "Без відділу";
     $("cbIdStatic").textContent = p.static_id || "—";
     const code = String(p.card_number || m.id || "CASTRO");

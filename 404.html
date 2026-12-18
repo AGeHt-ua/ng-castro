@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Family Castro • Сторінку не знайдено</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="/assets/logo.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&display=swap">
+
+  <link rel="stylesheet" href="/castro.css?v=20261218">
+  <link rel="stylesheet" href="/cursor.css?v=20260926">
+  <style>
+    .nf{ min-height:100svh; display:grid; place-items:center; padding:120px 0 80px; position:relative; overflow:hidden; }
+    .nf::before{
+      content:"404"; position:absolute; inset:0; display:grid; place-items:center; z-index:-1;
+      font-family:Anton, Impact, sans-serif; font-size:min(58vw, 720px); line-height:1;
+      color:transparent; -webkit-text-stroke:1px rgba(255,255,255,.07);
+      background:radial-gradient(60% 50% at 50% 40%, rgba(225,29,46,.16), transparent 70%);
+    }
+    .nf__body{ text-align:center; }
+    .nf__eyebrow{ display:inline-block; font-size:12px; font-weight:700; letter-spacing:.28em; text-transform:uppercase; color:var(--c-red); }
+    .nf__title{ margin:14px 0 0; font-family:Anton, Impact, sans-serif; font-weight:400; font-size:clamp(44px, 9vw, 112px); line-height:.95; text-transform:uppercase; }
+    .nf__title span{ color:var(--c-red); }
+    .nf__lead{ max-width:520px; margin:20px auto 0; font-size:17px; line-height:1.6; color:var(--c-dim); }
+    .nf__actions{ display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin-top:34px; }
+  </style>
+</head>
+
+<body class="castro">
+<nav class="cnav" aria-label="Головне меню">
+  <a class="cnav__brand" href="/"><img src="/assets/castro-logo.webp" alt="">CASTRO</a>
+  <div class="cnav__links">
+    <a href="/">Головна</a>
+    <a href="/info/">Сімʼя</a>
+    <a href="/join/">Вступ</a>
+    <a href="/shop/">Магазин</a>
+  </div>
+  <button class="cnav__burger" type="button" aria-label="Меню" aria-expanded="false">☰</button>
+</nav>
+
+<main class="nf">
+  <div class="nf__body c-wrap">
+    <span class="nf__eyebrow">Помилка 404 • Family Castro</span>
+    <h1 class="nf__title">Тут <span>порожньо</span></h1>
+    <p class="nf__lead">Такої сторінки на сайті немає: адресу змінили або в посиланні помилка. Повернись на головну чи обери розділ.</p>
+    <div class="nf__actions">
+      <a class="cbtn cbtn--red" href="/">На головну →</a>
+      <a class="cbtn" href="/info/">Про сімʼю</a>
+      <a class="cbtn" href="/join/">Вступ у сімʼю</a>
+    </div>
+  </div>
+</main>
+
+<footer class="cfoot">
+  © Family Castro •
+  <a href="https://ng-gta5.com/" target="_blank" rel="noopener">NG GTA 5 <img src="/assets/NG.png" alt=""></a>
+  <br>
+  <a href="/info/legal/">⚖️ Правова інформація</a>
+</footer>
+
+<script src="/castro.js?v=20260926f"></script>
+<script src="/cursor.js?v=20260926"></script>
+</body>
+</html>

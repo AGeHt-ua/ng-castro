@@ -9,7 +9,7 @@
    (голови персонажів), обрізаємо переважно низ */
 .st-hero .chero__media video,
 .st-hero .chero__media img{ object-position:50% 22%; transform-origin:50% 22%; }
-.cbtn[hidden]{ display:none; }
+.cbtn[hidden], .st-count[hidden], .st-facts > div[hidden]{ display:none; }
 .mono{ font-family:ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .st-count{ display:inline-grid; place-items:center; min-width:22px; height:22px; padding:0 6px; font-size:11px; letter-spacing:0; background:var(--c-red); color:#fff; }
 .cbtn:hover .st-count{ background:#050506; }
@@ -19,7 +19,7 @@
 .st-facts > div{ padding:18px 18px 0 0; }
 .st-facts > div + div{ padding-left:18px; border-left:1px solid var(--c-line-soft); }
 .st-facts b{ display:block; font:400 clamp(28px, 3.6vw, 44px)/1 var(--c-display); white-space:nowrap; }
-.st-facts span{ display:block; margin-top:8px; font-size:10px; font-weight:800; letter-spacing:.22em; text-transform:uppercase; color:var(--c-dim); }
+.st-facts span{ display:block; margin-top:8px; font-size:11px; font-weight:800; letter-spacing:.22em; text-transform:uppercase; color:var(--c-dim); }
 
 /* ---------- Макет ---------- */
 .st-layout{ display:grid; grid-template-columns:minmax(0, 1fr) 400px; gap:24px; align-items:start; }
@@ -134,7 +134,7 @@
   clip-path:polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
 }
 .st-order__head{ display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding-bottom:16px; border-bottom:1px solid var(--c-line-soft); }
-.st-order__head span{ display:block; font-size:10px; font-weight:800; letter-spacing:.24em; text-transform:uppercase; color:var(--c-dim); }
+.st-order__head span{ display:block; font-size:11px; font-weight:800; letter-spacing:.24em; text-transform:uppercase; color:var(--c-dim); }
 .st-order__head b{ display:block; margin-top:6px; font-size:13px; color:var(--c-red-hot); overflow-wrap:anywhere; }
 
 .miniBtn{

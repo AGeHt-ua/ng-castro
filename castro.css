@@ -408,7 +408,7 @@ body.castro img{ max-width:100%; }
 .fm-rail.is-visible{ opacity:1; pointer-events:auto; }
 .fm-rail a{ display:flex; align-items:center; justify-content:flex-end; gap:12px; padding:5px 0; }
 .fm-rail span{
-  font-size:10px; font-weight:800; letter-spacing:.24em; text-transform:uppercase;
+  font-size:11px; font-weight:800; letter-spacing:.24em; text-transform:uppercase;
   color:#fff; opacity:0; transform:translateX(6px); transition:opacity .25s ease, transform .25s ease;
 }
 .fm-rail i{ width:18px; height:2px; background:rgba(255,255,255,.28); transition:width .25s ease, background .25s ease; }

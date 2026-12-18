@@ -43,6 +43,8 @@
     const final = clamp((p - .55) / .25);
     set("--final", final.toFixed(3));
     stage.classList.toggle("is-final", final > .6);
+    // вхід через Discord (і підказка до нього) зʼявляється разом із меню, а не поверх заставки
+    document.body.classList.toggle("home-menu-ready", final > .6);
     stage.classList.toggle("is-scrolled", p > .1);
   }
 
@@ -79,8 +81,10 @@
   links.forEach((link) => {
     link.addEventListener("mouseenter", () => showSection(link));
     link.addEventListener("focus", () => showSection(link));
+    // фон розділу тримається лише поки курсор (або фокус клавіатури) саме на кнопці
+    link.addEventListener("mouseleave", () => showSection(null));
+    link.addEventListener("blur", () => showSection(null));
   });
-  stage.querySelector(".hmenu")?.addEventListener("mouseleave", () => showSection(null));
 
   // Повернення «Назад» у браузері не повинно лишати недомальований кадр
   window.addEventListener("pageshow", request);

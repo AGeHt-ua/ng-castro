@@ -28,7 +28,7 @@ body.home{
   position:absolute;
   inset:0;
   z-index:0;
-  background:#000 url("./assets/castro-bg.png") center / cover no-repeat;
+  background:#000 url("./assets/castro-bg.webp") center / cover no-repeat;
 }
 
 .hero-bg video{
@@ -105,7 +105,7 @@ body.home{
   border:0;
   background:none;
   color:rgba(255,255,255,.6);
-  font:700 10px/1 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font:700 11px/1 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   letter-spacing:.4em;
   text-transform:uppercase;
   transform:translateX(-50%);
@@ -276,6 +276,12 @@ html.page-transition-content-reveal body.home .hero-content.hero-final{ animatio
   text-transform:uppercase;
 }
 
+/* Вхід через Discord схований, доки не докрутили до меню */
+body.home #auth-box,
+body.home #auth-tip{ transition:opacity .45s ease, visibility 0s linear 0s; }
+body.home:not(.home-menu-ready) #auth-box,
+body.home:not(.home-menu-ready) #auth-tip{ opacity:0 !important; visibility:hidden; pointer-events:none; transition:opacity .3s ease, visibility 0s linear .3s; }
+
 /* ---------- Адаптив ---------- */
 @media (max-width:700px){
   .hero-final{ padding:84px 16px 110px; }
@@ -285,6 +291,14 @@ html.page-transition-content-reveal body.home .hero-content.hero-final{ animatio
   .hmenu span{ font-size:clamp(32px, 10vw, 48px); }
   .hmenu i{ font-size:20px; }
   .hmenu-desc{ left:16px; right:16px; bottom:36px; max-width:none; text-align:left; }
+}
+
+/* Сенсорні екрани: наведення немає, тож пункти меню одразу яскраві й читаються поверх фото */
+@media (max-width:700px), (hover:none) and (pointer:coarse){
+  .hmenu a{ color:#fff; text-shadow:0 2px 20px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.6); }
+  .hmenu small{ color:var(--red); text-shadow:none; }
+  .hmenu i{ opacity:.75; }
+  .hero-stage .hero-shade{ background:linear-gradient(180deg, rgba(0,0,0,.6), rgba(0,0,0,.35) 30%, rgba(0,0,0,.35) 65%, rgba(0,0,0,.8)); }
 }
 
 /* Телефон: гортають пальцем знизу вгору — смужка «Гортай» біжить вгору */

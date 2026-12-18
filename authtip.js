@@ -130,6 +130,8 @@
       window.removeEventListener("scroll", place, true);
       if (remember) {
         try { sessionStorage.setItem(DISMISSED_KEY, "1"); } catch {}
+        // закрив підказку — тиждень не нагадуємо
+        try { localStorage.setItem(DISMISSED_KEY, String(Date.now() + 7 * 24 * 60 * 60 * 1000)); } catch {}
       }
     };
 
@@ -174,7 +176,7 @@
       }
 
       try {
-        if (sessionStorage.getItem(DISMISSED_KEY) === "1") {
+        if (sessionStorage.getItem(DISMISSED_KEY) === "1" || Number(localStorage.getItem(DISMISSED_KEY)) > Date.now()) {
           close();
           lastDecision = "hide";
           return;
@@ -185,6 +187,12 @@
       const authed = !!user;
 
       if (!authed) {
+        // На телефоні підказка закриває пів екрана, а кнопка Discord і так на видноті
+        if (window.matchMedia("(max-width:700px)").matches) {
+          if (lastDecision !== "hide") close();
+          lastDecision = "hide";
+          return;
+        }
         setState("guest");
         if (lastDecision !== "show") open();
         lastDecision = "show";

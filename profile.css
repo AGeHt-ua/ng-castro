@@ -344,7 +344,7 @@ body.modal-open{ overflow:hidden; }
 #profile-modal .pfstat__label{
   order:2;
   margin-top:10px;
-  font:800 10px/1 var(--p-body);
+  font:800 11px/1 var(--p-body);
   letter-spacing:.24em;
   text-transform:uppercase;
   color:var(--p-dim);
@@ -386,7 +386,7 @@ body.modal-open{ overflow:hidden; }
 #profile-modal .porder__top,
 #profile-modal .porder__meta{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
 #profile-modal .porder__left{ display:flex; align-items:baseline; gap:12px; min-width:0; }
-#profile-modal .porder__tag{ font:800 10px/1 var(--p-body); letter-spacing:.3em; color:var(--p-red-hot); }
+#profile-modal .porder__tag{ font:800 11px/1 var(--p-body); letter-spacing:.3em; color:var(--p-red-hot); }
 #profile-modal .porder__id{ font:400 24px/1 var(--p-display); letter-spacing:.03em; }
 #profile-modal .porder__right{ min-width:0; text-align:right; }
 #profile-modal .porder__right .pbadge{ max-width:340px; text-transform:none; letter-spacing:.02em; font-size:12px; text-align:left; }
@@ -508,7 +508,7 @@ body.modal-open{ overflow:hidden; }
 .preceipt__paper{ display:grid; gap:18px; }
 .preceipt__top{ display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
 .preceipt__logo{ font:400 40px/.9 var(--p-display); letter-spacing:.02em; }
-.preceipt__sub{ margin-top:6px; font:800 10px/1 var(--p-body); letter-spacing:.3em; text-transform:uppercase; color:var(--p-dim); }
+.preceipt__sub{ margin-top:6px; font:800 11px/1 var(--p-body); letter-spacing:.3em; text-transform:uppercase; color:var(--p-dim); }
 .preceipt__chip{
   display:inline-flex; align-items:center; gap:8px;
   max-width:60%;
@@ -529,7 +529,7 @@ body.modal-open{ overflow:hidden; }
 .preceipt__kv{ display:grid; gap:5px; min-width:0; }
 .preceipt__kv--wide{ grid-column:1 / -1; }
 .preceipt__kv b,
-.preceipt__row b{ font:800 10px/1 var(--p-body); letter-spacing:.24em; text-transform:uppercase; color:var(--p-dim); }
+.preceipt__row b{ font:800 11px/1 var(--p-body); letter-spacing:.24em; text-transform:uppercase; color:var(--p-dim); }
 .preceipt__kv span{ font-size:14px; color:#fff; overflow-wrap:anywhere; }
 .preceipt__sectionTitle{ font:400 22px/1 var(--p-display); letter-spacing:.03em; text-transform:uppercase; }
 
@@ -552,7 +552,7 @@ img.preceipt__img{ cursor:zoom-in; }
 .preceipt__mini b{ color:#fff; }
 .preceipt__discount{ padding:2px 6px; background:rgba(70,211,105,.12); color:var(--p-ok); font-weight:800; }
 .preceipt__sum{ text-align:right; }
-.preceipt__sumLabel{ font:800 9px/1 var(--p-body); letter-spacing:.24em; text-transform:uppercase; color:var(--p-dim); }
+.preceipt__sumLabel{ font:800 11px/1 var(--p-body); letter-spacing:.24em; text-transform:uppercase; color:var(--p-dim); }
 .preceipt__sumVal{ margin-top:5px; font:400 20px/1 var(--p-display); }
 .preceipt__empty{ color:var(--p-dim); font-size:13px; }
 
@@ -562,7 +562,7 @@ img.preceipt__img{ cursor:zoom-in; }
 
 .preceipt__note{ padding:14px 16px; border:1px solid var(--p-line-soft); border-left:3px solid var(--p-line); background:var(--p-surface); }
 .preceipt__note--danger{ border-color:rgba(224,24,45,.35); border-left-color:var(--p-red); background:rgba(224,24,45,.07); }
-.preceipt__noteTitle{ font:800 10px/1 var(--p-body); letter-spacing:.24em; text-transform:uppercase; color:var(--p-dim); }
+.preceipt__noteTitle{ font:800 11px/1 var(--p-body); letter-spacing:.24em; text-transform:uppercase; color:var(--p-dim); }
 .preceipt__noteText{ margin-top:8px; font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
 
 .preceipt__paybar{
@@ -574,7 +574,7 @@ img.preceipt__img{ cursor:zoom-in; }
 }
 .preceipt__paybar span{ font:800 11px/1 var(--p-body); letter-spacing:.24em; text-transform:uppercase; }
 .preceipt__paybar b{ font:400 30px/1 var(--p-display); }
-.preceipt__footer{ text-align:center; font:700 10px/1 var(--p-body); letter-spacing:.24em; text-transform:uppercase; color:var(--p-dim); }
+.preceipt__footer{ text-align:center; font:700 11px/1 var(--p-body); letter-spacing:.24em; text-transform:uppercase; color:var(--p-dim); }
 
 /* ---------- Перегляд фото товару ---------- */
 .pimgview{ position:fixed; inset:0; z-index:10070; display:grid; place-items:center; padding:20px; }
@@ -606,7 +606,7 @@ img.preceipt__img{ cursor:zoom-in; }
 }
 .profileGuide[hidden]{ display:none !important; }
 .profileGuide__close{ position:absolute; top:12px; right:12px; width:32px; height:32px; }
-.profileGuide__eyebrow{ font:800 10px/1 var(--p-body); letter-spacing:.34em; text-transform:uppercase; color:var(--p-red-hot); }
+.profileGuide__eyebrow{ font:800 11px/1 var(--p-body); letter-spacing:.34em; text-transform:uppercase; color:var(--p-red-hot); }
 .profileGuide__title{ padding-right:36px; font:400 26px/.95 var(--p-display); text-transform:uppercase; }
 .profileGuide__text{ font-size:13px; line-height:1.5; color:var(--p-muted); }
 .profileGuide__steps{ display:grid; gap:8px; margin:0; padding:0; list-style:none; counter-reset:pg; }

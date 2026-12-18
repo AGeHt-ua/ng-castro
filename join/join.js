@@ -1223,8 +1223,13 @@ document.addEventListener("DOMContentLoaded", renderAuthHint);
       onlineEl.textContent = (typeof j.online === "number" ? j.online : "—");
       totalEl.textContent  = (typeof j.total  === "number" ? j.total  : "—");
     }catch{
-      onlineEl.textContent = "—";
-      totalEl.textContent  = "—";
+      // запасні джерела: склад — з воркера NG, онлайн — з віджета Discord
+      const [ng, widget] = await Promise.all([
+        fetch("https://auth.family-castro.com/ng/public", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch("https://discord.com/api/guilds/920571973535428628/widget.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null)
+      ]);
+      totalEl.textContent  = (typeof ng?.members === "number" ? ng.members : "—");
+      onlineEl.textContent = (typeof widget?.presence_count === "number" ? widget.presence_count : "—");
     }
   }
 

@@ -218,7 +218,8 @@ async function loadReviews(){
     $("rCount").textContent = "0";
     $("avgRate").textContent = "—";
     $("avgStars").textContent = "—";
-    wrap.innerHTML = `<div class="reviewsEmpty">❌ Не вдалося завантажити відгуки.</div>`;
+    wrap.innerHTML = `<div class="reviewsEmpty">Відгуки тимчасово недоступні — сервер не відповідає.<br><button class="cbtn" type="button" id="rRetry" style="margin-top:16px">Спробувати ще раз</button></div>`;
+    document.getElementById("rRetry")?.addEventListener("click", loadReviews);
   }
 }
 

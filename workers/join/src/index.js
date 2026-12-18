@@ -246,8 +246,15 @@ export default {
         body.append("files[0]", uploadedPhoto, photoName);
         return { method: "POST", body };
       })() : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) };
+      // Короткий замок на користувача: дві одночасні відправки не створять дві заявки в Discord.
+      const submitLock = `submitlock:${session.user.id}`;
+      if (await env.JOIN_TOKENS.get(submitLock)) return json(request, env, { ok: false, error: "Заявка вже відправляється. Зачекай хвилину." }, 429);
+      await env.JOIN_TOKENS.put(submitLock, "1", { expirationTtl: 60 });
       const response = await botFetch(env, `/channels/${department.channelId}/messages`, requestInit);
-      if (!response.ok) return json(request, env, { ok: false, error: "Discord не прийняв заявку. Спробуй ще раз пізніше." }, 502);
+      if (!response.ok) {
+        await env.JOIN_TOKENS.delete(submitLock);
+        return json(request, env, { ok: false, error: "Discord не прийняв заявку. Спробуй ще раз пізніше." }, 502);
+      }
       const message = await response.json();
       const stored = { ...application, channelId: String(department.channelId), messageId: String(message.id) };
       await saveApplication(env, session.user.id, stored);

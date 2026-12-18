@@ -950,8 +950,13 @@ overlaySuccess();
     updateReceipt();
   }catch(err){
     clearTimeout(timer);
-    overlayFail(`❌ Не вдалося відправити.\n${String(err)}`);
-    setStatus(`❌ Не вдалося відправити.\n${String(err)}`);
+    const why = err?.name === "AbortError"
+      ? "Сервер замовлень не відповів вчасно."
+      : "Сервер замовлень зараз недоступний.";
+    const failText = `❌ Не вдалося відправити. ${why}\nКошик збережено — спробуй ще раз за кілька хвилин або напиши менеджеру в Discord.`;
+    console.error("sendOrder error:", err);
+    overlayFail(failText);
+    setStatus(failText);
     sending = false;
     updateReceipt();
     saveLS();
@@ -1016,16 +1021,18 @@ updateAll();
 
     const count = reviews.length;
     const elCount = document.getElementById("reviewsBadge");
-    if(elCount) elCount.textContent = String(count);
+    if(elCount){ elCount.textContent = String(count); elCount.hidden = !count; }
 
     const rated = reviews.filter(r => Number(r.rate) >= 1 && Number(r.rate) <= 5);
     const avg = rated.length ? (rated.reduce((s, x) => s + Number(x.rate), 0) / rated.length) : null;
 
     const elAvg = document.getElementById("avgRating");
     if(elAvg){
+      const fact = document.getElementById("avgRatingFact");
       if(avg){
         const rounded = avg.toFixed(2);
         elAvg.textContent = `${rounded} / 5`;
+        if(fact) fact.hidden = false;
       } else {
         elAvg.textContent = `— / 5`;
       }
