@@ -1,0 +1,220 @@
+/* /garage — шоурум автопарку Family Castro: одна машина на сцені, картка праворуч, стрічка знизу */
+
+body.garage{ overflow-x:hidden; }
+
+.gr{
+  --gr-pad:clamp(16px, 4vw, 48px);
+  position:relative;
+  box-sizing:border-box;
+  min-height:100svh;
+  display:grid;
+  grid-template:auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  padding:76px 0 0;
+  isolation:isolate;
+  background:
+    radial-gradient(90% 60% at 30% 0%, rgba(224,24,45,.13), transparent 60%),
+    linear-gradient(180deg, #08080a 0%, #050506 60%);
+}
+/* тонка сітка «бетонної» стіни */
+.gr::before{
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,.028) 0 1px, transparent 1px 120px),
+    linear-gradient(180deg, transparent 0 58%, rgba(0,0,0,.6) 100%);
+  mask-image:linear-gradient(180deg, #000 0 55%, transparent 78%);
+}
+
+/* ---------- Верх: назад, заголовок, фільтр ---------- */
+.gr-top{
+  display:flex; flex-wrap:wrap; align-items:center; gap:14px 28px;
+  padding:10px var(--gr-pad) 0;
+}
+.gr-back{
+  font-size:11px; font-weight:800; letter-spacing:.24em; text-transform:uppercase;
+  color:var(--c-dim); transition:color .2s ease;
+}
+.gr-back:hover{ color:#fff; }
+.gr-h1{ margin:0; font:400 clamp(26px, 3vw, 40px)/1 var(--c-display); letter-spacing:.04em; text-transform:uppercase; }
+.gr-h1 span{ color:var(--c-red); }
+
+.gr-tabs{ display:flex; flex-wrap:wrap; gap:6px; margin-left:auto; }
+.gr-tabs button{
+  display:inline-flex; align-items:center; gap:8px;
+  padding:9px 14px;
+  font:800 11px/1 var(--c-body); letter-spacing:.2em; text-transform:uppercase;
+  color:var(--c-muted); background:rgba(255,255,255,.03);
+  border:1px solid var(--c-line-soft);
+  transition:color .2s ease, border-color .2s ease, background .2s ease;
+}
+.gr-tabs button small{ font-size:11px; letter-spacing:0; color:var(--c-dim); }
+.gr-tabs button:hover{ color:#fff; border-color:var(--c-line); }
+.gr-tabs button[aria-selected="true"]{ color:#050506; background:#fff; border-color:#fff; }
+.gr-tabs button[aria-selected="true"] small{ color:var(--c-red); }
+
+/* ---------- Сцена + картка ---------- */
+.gr-show{
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) minmax(320px, 400px);
+  align-items:center;
+  gap:clamp(16px, 3vw, 48px);
+  padding:0 var(--gr-pad);
+  min-height:0;
+}
+
+.gr-stage{
+  position:relative;
+  display:grid; grid-template:minmax(0, 1fr) / minmax(0, 1fr); place-items:center;
+  height:clamp(260px, 50vh, 580px);
+  outline:none;
+}
+/* великий номер позиції за машиною */
+.gr-stage__num{
+  position:absolute; left:0; top:50%; z-index:0;
+  transform:translateY(-58%);
+  font:400 clamp(180px, 34vw, 520px)/.8 var(--c-display);
+  letter-spacing:-.02em;
+  color:transparent; -webkit-text-stroke:1px rgba(255,255,255,.08);
+  user-select:none; pointer-events:none;
+}
+/* прожектор згори: на чорному тлі чорна машина не читається без світлої плями */
+.gr-stage__light{
+  position:absolute; inset:-6% 4% 10%; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(ellipse 56% 50% at 50% 58%, rgba(225,227,236,.52) 0%, rgba(150,152,165,.26) 40%, transparent 74%),
+    conic-gradient(from 180deg at 50% -12%, transparent 0 157deg, rgba(255,255,255,.07) 166deg, rgba(255,255,255,.11) 180deg, rgba(255,255,255,.07) 194deg, transparent 203deg);
+}
+/* підлога: тінь під колесами й червона лінія горизонту */
+.gr-stage__floor{
+  position:absolute; left:6%; right:6%; bottom:13%; height:22%; z-index:1; pointer-events:none;
+  background:
+    radial-gradient(ellipse 46% 34% at 50% 50%, rgba(0,0,0,.92) 0%, rgba(0,0,0,.55) 45%, transparent 72%);
+}
+.gr-stage__floor::after{
+  content:""; position:absolute; left:8%; right:8%; top:62%; height:1px;
+  background:linear-gradient(90deg, transparent, rgba(255,42,61,.75) 30%, rgba(255,42,61,.75) 70%, transparent);
+  box-shadow:0 0 24px 2px rgba(255,42,61,.35);
+}
+
+.gr-stage__car{
+  position:relative; z-index:2;
+  width:auto; height:auto; max-width:min(100%, 880px); max-height:100%;
+  object-fit:contain;
+  filter:drop-shadow(0 24px 22px rgba(0,0,0,.55));
+  transition:transform .5s cubic-bezier(.2,.7,.2,1), opacity .32s ease;
+  will-change:transform, opacity;
+}
+.gr-stage.is-out-left  .gr-stage__car{ opacity:0; transform:translateX(-9%) scale(.97); transition-duration:.22s; }
+.gr-stage.is-out-right .gr-stage__car{ opacity:0; transform:translateX(9%) scale(.97); transition-duration:.22s; }
+.gr-stage.is-pre-left  .gr-stage__car{ opacity:0; transform:translateX(-9%) scale(.97); transition:none; }
+.gr-stage.is-pre-right .gr-stage__car{ opacity:0; transform:translateX(9%) scale(.97); transition:none; }
+
+.gr-arrow{
+  position:absolute; top:50%; z-index:3;
+  width:52px; height:52px; margin-top:-26px;
+  display:grid; place-items:center;
+  font:400 34px/1 var(--c-display); color:#fff;
+  background:rgba(5,5,6,.55); border:1px solid var(--c-line);
+  backdrop-filter:blur(6px);
+  transition:background .2s ease, border-color .2s ease, color .2s ease;
+}
+.gr-arrow--prev{ left:0; }
+.gr-arrow--next{ right:0; }
+.gr-arrow:hover{ background:#fff; color:#050506; border-color:#fff; }
+
+.gr-stage__badges{ position:absolute; left:0; bottom:4%; z-index:3; display:flex; gap:8px; align-items:stretch; }
+.gr-count{ padding:7px 11px; font:400 20px/1 var(--c-display); background:#fff; color:#050506; }
+.gr-rank{
+  display:grid; place-items:center; padding:0 12px;
+  font-size:11px; font-weight:800; letter-spacing:.2em; text-transform:uppercase;
+  color:#fff; background:rgba(224,24,45,.16); border:1px solid rgba(255,64,78,.6);
+}
+
+/* ---------- Картка ---------- */
+.gr-card{
+  position:relative;
+  padding:22px 24px 20px;
+  background:var(--c-surface);
+  border:1px solid var(--c-line);
+  backdrop-filter:blur(10px);
+  clip-path:polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%);
+}
+.gr-card::before{ content:""; position:absolute; left:0; top:0; width:3px; height:56px; background:var(--c-red); }
+.gr-card__pos{ font:400 15px/1 var(--c-display); letter-spacing:.12em; color:var(--c-dim); }
+.gr-card__pos b{ font-weight:400; font-size:26px; color:#fff; }
+.gr-card__line{ display:block; margin-top:18px; font-size:11px; font-weight:800; letter-spacing:.28em; text-transform:uppercase; color:var(--c-red-hot); }
+.gr-card__name{ margin:8px 0 0; font:400 clamp(28px, 2.5vw, 38px)/1 var(--c-display); letter-spacing:.02em; text-transform:uppercase; }
+.gr-card__note{ margin:10px 0 0; font-size:14px; line-height:1.5; color:var(--c-muted); }
+
+.gr-bars{ display:grid; gap:12px; margin-top:18px; }
+.gr-bar__head{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+.gr-bar__head span{ font-size:11px; font-weight:800; letter-spacing:.2em; text-transform:uppercase; color:var(--c-dim); }
+.gr-bar__head b{ font:400 20px/1 var(--c-display); letter-spacing:.03em; }
+.gr-bar__track{ position:relative; height:4px; margin-top:8px; background:rgba(255,255,255,.09); overflow:hidden; }
+.gr-bar__track i{
+  position:absolute; inset:0; transform-origin:left; transform:scaleX(var(--v, 0));
+  background:linear-gradient(90deg, var(--c-red), var(--c-red-hot));
+  transition:transform .7s cubic-bezier(.2,.7,.2,1);
+}
+
+.gr-chips{ display:flex; flex-wrap:wrap; gap:6px; margin-top:16px; }
+.gr-chips span{ padding:6px 9px; font-size:12px; font-weight:700; border:1px solid var(--c-line-soft); background:rgba(255,255,255,.04); }
+
+.gr-specs{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin:16px 0 0; padding-top:14px; border-top:1px solid var(--c-line-soft); }
+.gr-specs dt{ font-size:11px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:var(--c-dim); }
+.gr-specs dd{ margin:5px 0 0; font-size:13px; font-weight:600; }
+
+.gr-share{
+  margin-top:16px; padding:0;
+  font-size:11px; font-weight:800; letter-spacing:.2em; text-transform:uppercase;
+  color:var(--c-dim); background:none; border:0; border-bottom:1px solid transparent;
+  transition:color .2s ease, border-color .2s ease;
+}
+.gr-share:hover{ color:#fff; border-color:rgba(255,255,255,.5); }
+.gr-share.is-done{ color:#35d07f; }
+
+/* ---------- Стрічка ---------- */
+.gr-rail{
+  position:relative; display:flex; gap:8px;
+  padding:12px var(--gr-pad) 16px;
+  overflow-x:auto; scrollbar-width:none;
+  border-top:1px solid var(--c-line-soft);
+  background:linear-gradient(180deg, rgba(5,5,6,.2), rgba(5,5,6,.9));
+}
+.gr-rail::-webkit-scrollbar{ display:none; }
+.gr-thumb{
+  position:relative; flex:0 0 auto;
+  width:clamp(112px, 11vw, 150px); padding:6px 8px 9px;
+  display:grid; gap:4px; text-align:left;
+  color:var(--c-dim);
+  background:radial-gradient(ellipse 75% 60% at 50% 42%, #5a5b63 0%, #2a2a2f 48%, #0d0d10 100%);
+  border:1px solid var(--c-line-soft);
+  transition:border-color .2s ease, color .2s ease, transform .2s ease;
+}
+.gr-thumb img{ width:100%; height:auto; aspect-ratio:16/10; object-fit:contain; display:block; }
+.gr-thumb span{ font-size:11px; font-weight:700; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.gr-thumb:hover{ color:#fff; border-color:var(--c-line); transform:translateY(-2px); }
+.gr-thumb[aria-selected="true"]{ color:#fff; border-color:var(--c-red-hot); }
+.gr-thumb[aria-selected="true"]::after{ content:""; position:absolute; left:0; right:0; bottom:-1px; height:2px; background:var(--c-red-hot); }
+.gr-thumb[hidden]{ display:none; }
+
+.gr :is(button, a):focus-visible{ outline:2px solid #fff; outline-offset:2px; }
+
+/* ---------- Адаптив ---------- */
+@media (max-width:980px){
+  .gr-show{ grid-template-columns:minmax(0, 1fr); gap:8px; align-items:start; }
+  .gr-stage{ height:auto; aspect-ratio:16/10; }
+  .gr-card{ margin-bottom:18px; }
+  .gr-tabs{ margin-left:0; width:100%; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+  .gr-tabs::-webkit-scrollbar{ display:none; }
+  .gr-tabs button{ flex:0 0 auto; }
+}
+@media (max-width:600px){
+  .gr{ padding-top:76px; }
+  .gr-arrow{ width:42px; height:42px; margin-top:-21px; font-size:28px; }
+  .gr-card{ padding:22px 18px 20px; }
+  .gr-stage__badges{ bottom:0; }
+}
+
+@media (prefers-reduced-motion: reduce){
+  .gr-stage__car, .gr-bar__track i, .gr-thumb{ transition:none; }
+}

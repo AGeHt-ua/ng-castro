@@ -63,18 +63,6 @@
     });
   });
 
-  // ---------- Автопарк: фільтр категорій ----------
-  const tabs = [...document.querySelectorAll("[data-fleet]")];
-  const cars = [...document.querySelectorAll(".fm-fleet .car")];
-  tabs.forEach((tab) => tab.addEventListener("click", () => {
-    const cat = tab.dataset.fleet;
-    tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
-    cars.forEach((car) => {
-      car.hidden = cat !== "all" && car.dataset.cat !== cat;
-      car.classList.add("is-in");
-    });
-  }));
-
   // ---------- Штаб: особняк на живій карті GTA 5 (/map/) ----------
   // Ігрові координати особняка: X −30, Y 398 (провулок Джентрі, Західний Вайнвуд).
   const map = document.getElementById("fmMap");

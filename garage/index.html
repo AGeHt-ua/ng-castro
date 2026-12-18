@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Family Castro • Гараж</title>
+  <meta name="description" content="Гараж Family Castro: преміум, тактичні й електричні авто та авіація сімʼї — характеристики, клас і ранг доступу.">
+  <link rel="canonical" href="https://family-castro.com/garage/">
+  <meta property="og:title" content="Family Castro • Гараж">
+  <meta property="og:description" content="Автопарк сімʼї Castro: 13 одиниць техніки, 4 класи.">
+  <meta property="og:image" content="https://family-castro.com/assets/og-family.jpg">
+  <meta property="og:url" content="https://family-castro.com/garage/">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="/assets/logo.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&display=swap">
+
+  <link rel="stylesheet" href="/auth.css?v=20260926b">
+  <link rel="stylesheet" href="/profile.css?v=20261218">
+  <link rel="stylesheet" href="/castro.css?v=20261218">
+  <link rel="stylesheet" href="/garage/garage.css?v=20261218">
+  <link rel="stylesheet" href="/page-transition.css?v=20260926">
+  <link rel="stylesheet" href="/cursor.css?v=20260926">
+  <link rel="stylesheet" href="/screen-scale.css?v=20260926">
+  <script src="/page-transition.js?v=20260926"></script>
+</head>
+
+<body class="castro garage">
+<div class="page-transition" aria-hidden="true">
+  <div class="page-transition__loader">
+    <img class="page-transition__logo" src="/assets/castro-logo.webp" alt="CASTRO">
+    <div class="page-transition__text">Завантаження…</div>
+    <div class="page-transition__line"><span></span></div>
+  </div>
+</div>
+
+<nav class="cnav" aria-label="Головне меню">
+  <a class="cnav__brand" href="/"><img src="/assets/castro-logo.webp" alt="">CASTRO</a>
+  <div class="cnav__links">
+    <a href="/">Головна</a>
+    <a href="/info/">Сімʼя</a>
+    <a href="/join/">Вступ</a>
+    <a href="/shop/">Магазин</a>
+  </div>
+  <button class="cnav__burger" type="button" aria-label="Меню" aria-expanded="false">☰</button>
+  <div id="auth-box" class="auth">
+    <button id="auth-login" class="auth__btn" type="button">
+      <img class="auth__discord" src="/assets/discord.svg" alt="">
+      Увійти через Discord
+    </button>
+    <div id="auth-user" class="auth__user hidden">
+      <img id="auth-avatar" class="auth__avatar" alt="">
+      <span id="auth-name" class="auth__name"></span>
+      <button id="auth-logout" class="auth__logout" type="button" title="Вийти">⎋</button>
+    </div>
+  </div>
+</nav>
+
+<main class="gr" id="garage">
+  <header class="gr-top">
+    <a class="gr-back" href="/info/#autopark">← Сімʼя</a>
+    <h1 class="gr-h1">Гараж <span>Castro</span></h1>
+    <div class="gr-tabs" role="tablist" aria-label="Клас техніки">
+      <button type="button" role="tab" aria-selected="true" data-cat="all">Усі <small></small></button>
+      <button type="button" role="tab" aria-selected="false" data-cat="premium">Преміум <small></small></button>
+      <button type="button" role="tab" aria-selected="false" data-cat="tactical">Тактичні <small></small></button>
+      <button type="button" role="tab" aria-selected="false" data-cat="electric">Електро <small></small></button>
+      <button type="button" role="tab" aria-selected="false" data-cat="air">Авіа <small></small></button>
+    </div>
+  </header>
+
+  <section class="gr-show" aria-live="polite">
+    <!-- Сцена: одна машина під світлом -->
+    <div class="gr-stage" id="grStage">
+      <span class="gr-stage__num" id="grNum" aria-hidden="true">01</span>
+      <span class="gr-stage__light" aria-hidden="true"></span>
+      <span class="gr-stage__floor" aria-hidden="true"></span>
+      <img class="gr-stage__car" id="grCar" alt="" width="1280" height="800" fetchpriority="high">
+      <button class="gr-arrow gr-arrow--prev" type="button" id="grPrev" aria-label="Попередня машина">‹</button>
+      <button class="gr-arrow gr-arrow--next" type="button" id="grNext" aria-label="Наступна машина">›</button>
+      <div class="gr-stage__badges">
+        <span class="gr-count" id="grCount">×1</span>
+        <span class="gr-rank" id="grRank">з 1 рангу</span>
+      </div>
+    </div>
+
+    <!-- Картка машини -->
+    <aside class="gr-card" id="grCard">
+      <div class="gr-card__pos"><b id="grPos">01</b> / <span id="grTotal">13</span></div>
+      <span class="gr-card__line" id="grLine">Premium Class</span>
+      <h2 class="gr-card__name" id="grName">—</h2>
+      <p class="gr-card__note" id="grNote"></p>
+
+      <div class="gr-bars" id="grBars"></div>
+      <div class="gr-chips" id="grChips"></div>
+      <dl class="gr-specs" id="grSpecs"></dl>
+
+      <button class="gr-share" type="button" id="grShare">Скопіювати посилання</button>
+    </aside>
+  </section>
+
+  <!-- Стрічка всіх машин -->
+  <div class="gr-rail" id="grRail" role="listbox" aria-label="Усі машини"></div>
+</main>
+
+<footer class="cfoot">
+  © Family Castro •
+  <a href="https://ng-gta5.com/" target="_blank" rel="noopener">NG GTA 5 <img src="/assets/NG.png" alt=""></a>
+  <br>
+  <a href="/info/legal/">⚖️ Правова інформація</a>
+</footer>
+
+<script src="/garage/cars.js?v=20261218"></script>
+<script src="/garage/garage.js?v=20261218"></script>
+<script src="/auth.js?v=20260926" defer></script>
+<script src="/profile.js?v=20261116" defer></script>
+<script src="/castro.js?v=20260926f"></script>
+<script src="/cursor.js?v=20260926"></script>
+</body>
+</html>
