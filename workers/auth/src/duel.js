@@ -94,6 +94,10 @@ export function d1DuelStore(db) {
 let cached = null;
 /** duelApi(env, callCabinet) → handle(method, path, body, user) */
 export function duelApi(env, callCabinet) {
-  if (!cached || cached.db !== env.GAME_DB) cached = { db: env.GAME_DB, handle: createDuelApi(d1DuelStore(env.GAME_DB), { listMembers: () => familyMembers(env, callCabinet) }) };
+  if (!cached || cached.db !== env.GAME_DB) cached = { db: env.GAME_DB, handle: createDuelApi(d1DuelStore(env.GAME_DB), {
+    listMembers: () => familyMembers(env, callCabinet),
+    // бот пише в особисті Discord: тому, кого викликали, і тому, чий виклик прийняли
+    notify: (kind, d) => callCabinet(env, "duel_notify", { kind, user_id: kind === "accepted" ? d.challengerId : d.opponentId, by: kind === "accepted" ? d.opponentName : d.challengerName, amount: d.amount, bullets: d.bullets }),
+  }) };
   return cached.handle;
 }

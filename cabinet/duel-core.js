@@ -89,11 +89,13 @@ function run(d, i, act, pick, rand, t) {
  *          live?: { phase: wait|draw|spin|shoot, seen: [ts, ts], acceptedAt, match?, first?, turn?, shots?, deadline? }, secret?,
  *          winnerId?, winnerName?, first?, shots?, match?, fee?, prize?, resolvedAt? }
  * opts.listMembers() → [{ id, name }]; opts.rand(n); opts.now()
+ * opts.notify(kind, duel) — необовʼязково: "challenge" (особистий виклик кинуто) | "accepted" (виклик прийнято); помилки сповіщення грі не заважають
  */
 export function createDuelApi(store, opts = {}) {
   const now = () => (opts.now ? opts.now() : Date.now());
   const members = async () => (opts.listMembers ? await opts.listMembers() : []);
   const rand = opts.rand || randomInt;
+  const notify = async (kind, d) => { try { await opts.notify?.(kind, d); } catch (e) { console.warn("duel notify", e); } };
   const pub = (d) => { const { secret, ...rest } = d; return rest; };       // де патрони — клієнтам не кажемо
   const mine = async (u, id, status = "pending") => {
     if (!idOk(id)) fail(400, "bad_request");
@@ -144,6 +146,7 @@ export function createDuelApi(store, opts = {}) {
       const duel = { id: newId(), challengerId: u.id, challengerName: String(u.name || "").slice(0, 60), opponentId: opponent.id, opponentName: String(opponent.name || "").slice(0, 60),
         amount, bullets, status: "pending", ts: now() };
       if (!(await store.create(duel))) fail(409, "insufficient");
+      if (opponent.id) await notify("challenge", duel);
       return state(u);
     },
 
@@ -157,6 +160,7 @@ export function createDuelApi(store, opts = {}) {
       if (now() - d.ts > DUEL_TTL_MS) { await store.close(d, "expired", now()); fail(409, "already_handled"); }
       const t = now();
       if (!(await store.accept({ ...d, live: { phase: "wait", seen: [0, 0], acceptedAt: t } }, t))) fail(409, (await store.balance(u.id)) < d.amount ? "insufficient" : "already_handled");
+      await notify("accepted", d);
       return { duel: pub(await store.get(d.id)), ...(await state(u)) };
     },
 

@@ -233,7 +233,9 @@ test("дуель: ставки блокуються, переможець отр
   const store = d1DuelStore(db);
   const a = { id: "300001", name: "Ann" }, b = { id: "300002", name: "Bob" }, c = { id: "300003", name: "Cat" };
   let clock = 1_000_000, script = [];
-  const api = createDuelApi(store, { listMembers: async () => [a, b, c], now: () => clock++, rand: () => script.shift() ?? 0 });
+  const sent = [];                                                         // сповіщення в Discord: кого викликали й чий виклик прийняли
+  const api = createDuelApi(store, { listMembers: async () => [a, b, c], now: () => clock++, rand: () => script.shift() ?? 0,
+    notify: async (kind, d) => { sent.push(kind + ":" + (kind === "accepted" ? d.challengerId : d.opponentId)); throw new Error("бот недоступний"); } });
   const bal = (u) => store.balance(u.id);
   const credit = (u, amount, ref) => d1ContractsStore(db).credit([{ userId: u.id, userName: u.name, amount, kind: "manual", ref, note: "тест" }]);
   const challenge = (u, o, amount, bullets = 1) => api("POST", "/contracts/duel/challenge", { opponentId: o.id, amount, bullets }, u);
@@ -258,6 +260,7 @@ test("дуель: ставки блокуються, переможець отр
   const live = async (u) => (await api("POST", "/contracts/duel/live", { id }, u)).data.duel;
   const act = (u, name, pick) => api("POST", "/contracts/duel/act", { id, act: name, pick }, u);
   assert.deepEqual([await bal(a), await bal(b), (await live(a)).live.phase], [600, 100, "wait"]);
+  assert.deepEqual(sent, ["challenge:" + b.id, "accepted:" + a.id]);                        // по одному, і збій бота грі не завадив
   assert.equal((await api("POST", "/contracts/duel/decline", { id }, a)).status, 409);      // прийняту дуель не скасувати
   assert.equal((await api("POST", "/contracts/duel/live", { id }, c)).status, 404);
   assert.equal((await live(b)).live.phase, "draw");                                         // обоє за столом — сірники
