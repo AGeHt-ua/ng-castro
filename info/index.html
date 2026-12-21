@@ -14,19 +14,18 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" href="/assets/logo.png">
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&display=swap">
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/anton-latin.woff2" crossorigin>
+  <style>@font-face{ font-family:Anton; font-weight:400; font-display:swap; src:url(/assets/fonts/anton-latin.woff2) format("woff2"); }</style>
 
   <link rel="stylesheet" href="/auth.css?v=20261221s">
   <link rel="stylesheet" href="/profile.css?v=20261221s">
-  <link rel="stylesheet" href="/castro.css?v=20261221s">
+  <link rel="stylesheet" href="/castro.css?v=20261221u">
   <link rel="stylesheet" href="/map/map.css?v=20261222e">
-  <link rel="stylesheet" href="/info/family.css?v=20261222d">
+  <link rel="stylesheet" href="/info/family.css?v=20261222g">
   <link rel="stylesheet" href="/page-transition.css?v=20261221s">
   <link rel="stylesheet" href="/cursor.css?v=20260926">
   <link rel="stylesheet" href="/screen-scale.css?v=20261221s">
-  <script src="/page-transition.js?v=20260926"></script>
+  <script src="/page-transition.js?v=20261221u"></script>
 </head>
 
 <body class="castro family">
@@ -360,7 +359,7 @@
 </main>
 
 <!-- Карта: де особняк -->
-<div class="fm-map" id="fmMap" role="dialog" aria-modal="true" aria-label="Карта сімʼї" hidden>
+<dialog class="fm-map" id="fmMap" aria-label="Карта сімʼї">
   <div class="fm-map__panel">
     <span class="fm-map__corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
     <header class="fm-map__bar">
@@ -381,18 +380,19 @@
       <button class="cbtn cbtn--red fm-map__zoom" type="button" hidden aria-pressed="false">🔍 Наблизити</button>
     </footer>
   </div>
-</div>
+</dialog>
 
 <!-- Лайтбокс галереї -->
-<div class="fm-lb" id="fmLightbox" role="dialog" aria-modal="true" aria-label="Перегляд фото" hidden>
+<dialog class="fm-lb" id="fmLightbox" aria-label="Перегляд фото">
   <button class="fm-lb__close" type="button" aria-label="Закрити">✕</button>
   <button class="fm-lb__nav fm-lb__nav--prev" type="button" aria-label="Попереднє фото">‹</button>
   <figure>
     <img alt="">
     <figcaption><small></small><b></b></figcaption>
   </figure>
+  <button class="fm-lb__share" type="button" aria-label="Поділитися фото" hidden>↗</button>
   <button class="fm-lb__nav fm-lb__nav--next" type="button" aria-label="Наступне фото">›</button>
-</div>
+</dialog>
 
 <footer class="cfoot">
   © Family Castro •
@@ -404,7 +404,7 @@
 <script src="/auth.js?v=20260926" defer></script>
 <script src="/profile.js?v=20261116" defer></script>
 <script src="/castro.js?v=20260926f"></script>
-<script src="/info/family.js?v=20261222d"></script>
+<script src="/info/family.js?v=20261222f"></script>
 <script src="/cursor.js?v=20260926"></script>
 </body>
 </html>

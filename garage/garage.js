@@ -208,7 +208,11 @@
 
   // посилання на конкретну машину
   const share = $("grShare");
+  // на телефоні — системне меню «Поділитися»; на компʼютері швидше просто скопіювати
+  const nativeShare = navigator.share && matchMedia("(pointer: coarse)").matches;
+  if (nativeShare) share.textContent = "Поділитися";
   share.addEventListener("click", async () => {
+    if (nativeShare) { navigator.share({ title: document.title, url: location.href }).catch(() => {}); return; }
     try {
       await navigator.clipboard.writeText(location.href);
       share.textContent = "Посилання скопійовано";

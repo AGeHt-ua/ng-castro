@@ -301,7 +301,7 @@
 
     const waitForBackground = async () => {
       const startedAt = performance.now();
-      const minimumLoadingTime = reducedMotion.matches ? 180 : 700;
+      const minimumLoadingTime = reducedMotion.matches ? 180 : 250;
       const fallbackTime = 7000;
       const video = findBackgroundVideo();
 
@@ -387,15 +387,26 @@
       document.head.append(hint);
     };
 
-    document.addEventListener("pointerover", event => prefetch(event.target.closest?.("a[href]")), { passive:true });
-    document.addEventListener("focusin", event => prefetch(event.target.closest?.("a[href]")));
+    if (HTMLScriptElement.supports?.("speculationrules")) {
+      /* Chromium тримає такий prefetch у памʼяті незалежно від cache-заголовків HTML і сам зважає на Save-Data.
+         shortcut: prefetch, не prerender — пререндер запустив би цей скрипт до кліку й зламав би оверлей переходу. */
+      const rules = document.createElement("script");
+      rules.type = "speculationrules";
+      rules.textContent = JSON.stringify({
+        prefetch: [{ where:{ href_matches:[...staticRoutes] }, eagerness:"eager" }],
+      });
+      document.head.append(rules);
+    } else {
+      document.addEventListener("pointerover", event => prefetch(event.target.closest?.("a[href]")), { passive:true });
+      document.addEventListener("focusin", event => prefetch(event.target.closest?.("a[href]")));
 
-    const prefetchVisibleRoutes = () => document.querySelectorAll("a[href]").forEach(prefetch);
-    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-    const avoidIdlePrefetch = connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "");
-    if (!avoidIdlePrefetch) {
-      if ("requestIdleCallback" in window) requestIdleCallback(prefetchVisibleRoutes, { timeout:1800 });
-      else window.setTimeout(prefetchVisibleRoutes, 900);
+      const prefetchVisibleRoutes = () => document.querySelectorAll("a[href]").forEach(prefetch);
+      const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      const avoidIdlePrefetch = connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "");
+      if (!avoidIdlePrefetch) {
+        if ("requestIdleCallback" in window) requestIdleCallback(prefetchVisibleRoutes, { timeout:1800 });
+        else window.setTimeout(prefetchVisibleRoutes, 900);
+      }
     }
 
     let leaving = false;

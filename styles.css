@@ -11,6 +11,8 @@
 }
 
 *{ box-sizing: border-box; }
+:is(h1, h2, h3){ text-wrap: balance; }
+p{ text-wrap: pretty; }
 
 html{
   scroll-behavior: smooth;

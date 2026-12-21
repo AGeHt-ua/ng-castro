@@ -3,6 +3,8 @@
    ========================= */
 
 .family [id]{ scroll-margin-top:70px; }
+/* секції поза екраном не рендеримо; діалоги (.fm-map, .fm-lb) лежать поза ними, тож containment їх не обрізає */
+.family .csec{ content-visibility:auto; contain-intrinsic-size:auto 900px; }
 .family .chero__title span{ color:var(--c-red); }
 
 /* ---------- Жива статистика в hero ---------- */
@@ -236,22 +238,29 @@
   background:rgba(3,3,4,.94);
   -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
 }
-.fm-lb[hidden]{ display:none; }
+.fm-lb:not([open]){ display:none; }
+/* скидаємо типові стилі <dialog>: він має лишатися повноекранним шаром */
+.fm-lb, .fm-map{ box-sizing:border-box; width:100%; height:100%; max-width:none; max-height:none; margin:0; border:0; color:inherit; }
+.fm-lb::backdrop, .fm-map::backdrop{ background:none; }
 .fm-lb figure{ margin:0; display:grid; justify-items:center; gap:14px; min-width:0; }
 .fm-lb img{ max-width:100%; max-height:calc(100vh - 140px); max-height:calc(100svh - 140px); object-fit:contain; box-shadow:0 30px 80px rgba(0,0,0,.6); }
 .fm-lb figcaption{ text-align:center; }
 .fm-lb figcaption small{ display:block; font-size:11px; font-weight:800; letter-spacing:.3em; color:var(--c-red-hot); }
 .fm-lb figcaption b{ display:block; margin-top:6px; font:400 26px/1 var(--c-display); text-transform:uppercase; }
-.fm-lb__nav, .fm-lb__close{
+.fm-lb__nav, .fm-lb__close, .fm-lb__share{
   display:grid; place-items:center;
   width:52px; height:52px;
   border:1px solid var(--c-line); background:rgba(0,0,0,.5); color:#fff;
   font-size:26px; cursor:pointer;
   transition:background .2s ease, border-color .2s ease;
 }
-.fm-lb__nav:hover, .fm-lb__close:hover{ background:var(--c-red); border-color:var(--c-red); }
+.fm-lb__nav:hover, .fm-lb__close:hover, .fm-lb__share:hover{ background:var(--c-red); border-color:var(--c-red); }
 .fm-lb__close{ position:absolute; top:16px; right:16px; font-size:18px; }
-body.fm-lock{ overflow:hidden; }
+.fm-lb__share{ position:absolute; top:16px; right:80px; font-size:18px; }
+.fm-lb__share[hidden]{ display:none; }
+body:has(dialog[open]){ overflow:hidden; }
+/* фото «розгортається» з мініатюри в лайтбокс */
+::view-transition-group(fm-shot){ animation-duration:.35s; animation-timing-function:cubic-bezier(.2,.7,.2,1); }
 
 /* ---------- Штаб на карті: тактичний GPS ---------- */
 .fm-map{
@@ -264,7 +273,7 @@ body.fm-lock{ overflow:hidden; }
   -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
   animation:fmMapFade .35s ease both;
 }
-.fm-map[hidden]{ display:none; }
+.fm-map:not([open]){ display:none; }
 .fm-map::before{
   content:""; position:absolute; inset:0; pointer-events:none;
   background-image:linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);

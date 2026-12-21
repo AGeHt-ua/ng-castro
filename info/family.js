@@ -63,6 +63,9 @@
     });
   });
 
+  // підсвітка курсора (cursor.js) живе в body, а <dialog> малюється над усім — на час показу переносимо її всередину
+  const pulseTo = (el) => { const p = document.querySelector(".castro-cursor-pulse"); if (p) el.append(p); };
+
   // ---------- Карта сімʼї на живій карті GTA 5 (/map/): точки ставить керівництво в кабінеті ----------
   const map = document.getElementById("fmMap");
   const mapBtn = document.querySelector("[data-map-open]");
@@ -73,7 +76,7 @@
     const CALIB = { ax: 13.45, ay: 3.44, aX: -4000, aY: 8000, bx: 78.2, by: 99.53, bX: 4000, bY: -4000 };
     const DB = { settings: { mapStyle: "dark", mapCalib: CALIB }, spots: [] };
     const NEAR = 5, FAR = 12;
-    let gta = null, zoomed = false, mapFocus = null, cur = null;
+    let gta = null, zoomed = false, cur = null;
     // Точки сімʼї з кабінету (Керівництво → Керування). Клік по точці — підлітаємо до неї, внизу її назва й координати.
     const addr = map.querySelector(".fm-map__addr"), xy = map.querySelector(".fm-map__coords");
     const pick = (id) => {
@@ -106,10 +109,8 @@
       return gta;
     };
     const openMap = async () => {
-      mapFocus = document.activeElement;
-      map.hidden = false;
-      document.body.classList.add("fm-lock");
-      closeBtn.focus();
+      map.showModal();
+      pulseTo(map);
       try {
         await ensureMap();
         // спершу вся карта, потім «підлітаємо» до першої точки
@@ -119,16 +120,13 @@
         gtaEl.innerHTML = '<p class="fm-map__err">Не вдалося завантажити карту. Спробуйте ще раз.</p>';
       }
     };
-    const closeMap = () => {
-      map.hidden = true;
-      document.body.classList.remove("fm-lock");
-      mapFocus?.focus();
-    };
+    // Esc, фокус і повернення фокуса робить сам <dialog>
+    const closeMap = () => map.close();
+    map.addEventListener("close", () => pulseTo(document.body));
     mapBtn.addEventListener("click", openMap);
     closeBtn.addEventListener("click", closeMap);
     zoomBtn.addEventListener("click", () => setZoom(!zoomed));
     map.addEventListener("click", (e) => { if (e.target === map) closeMap(); });
-    document.addEventListener("keydown", (e) => { if (!map.hidden && e.key === "Escape") closeMap(); });
   }
 
   // ---------- Галерея: лайтбокс ----------
@@ -139,8 +137,20 @@
     const tag = lb.querySelector("figcaption small");
     const title = lb.querySelector("figcaption b");
     let index = 0;
-    let lastFocus = null;
     let touchX = 0;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const thumb = () => shots[index].querySelector("img");
+    // фото «розгортається» з мініатюри в лайтбокс і назад; без View Transitions — звичайний показ
+    const morph = (from, to, change) => {
+      if (!document.startViewTransition || reduced.matches) return change();
+      from.style.viewTransitionName = "fm-shot";
+      document.startViewTransition(async () => {
+        from.style.viewTransitionName = "";
+        to.style.viewTransitionName = "fm-shot";
+        change();
+        await to.decode?.().catch(() => {});
+      }).finished.finally(() => { to.style.viewTransitionName = ""; });
+    };
 
     const show = (i) => {
       index = (i + shots.length) % shots.length;
@@ -152,18 +162,19 @@
       title.textContent = src.alt;
     };
     const open = (i) => {
-      lastFocus = document.activeElement;
       show(i);
-      lb.hidden = false;
-      document.body.classList.add("fm-lock");
-      lb.querySelector(".fm-lb__close").focus();
+      morph(thumb(), img, () => { lb.showModal(); pulseTo(lb); });
     };
-    const close = () => {
-      lb.hidden = true;
-      img.removeAttribute("src");
-      document.body.classList.remove("fm-lock");
-      lastFocus?.focus();
-    };
+    const close = () => morph(img, thumb(), () => lb.close());
+    lb.addEventListener("close", () => { img.removeAttribute("src"); pulseTo(document.body); });
+    // Esc закриває <dialog> сам — перехоплюємо, щоб і він ішов через морфінг
+    lb.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+
+    const shareBtn = lb.querySelector(".fm-lb__share");
+    if (shareBtn && navigator.share) {
+      shareBtn.hidden = false;
+      shareBtn.addEventListener("click", () => navigator.share({ title: img.alt, url: img.src }).catch(() => {}));
+    }
 
     shots.forEach((shot, i) => shot.addEventListener("click", () => open(i)));
     lb.querySelector(".fm-lb__close").addEventListener("click", close);
@@ -176,8 +187,7 @@
       if (Math.abs(dx) > 50) show(index + (dx < 0 ? 1 : -1));
     });
     document.addEventListener("keydown", (e) => {
-      if (lb.hidden) return;
-      if (e.key === "Escape") close();
+      if (!lb.open) return;
       if (e.key === "ArrowLeft") show(index - 1);
       if (e.key === "ArrowRight") show(index + 1);
     });
