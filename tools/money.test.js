@@ -315,6 +315,7 @@ test("дуель: ставки блокуються, переможець отр
   // відкритий виклик («пошук суперника»): бачать усі, приймає перший — і лише його ставку списано
   await credit(c, 100, "d3");
   const open = (await api("POST", "/contracts/duel/challenge", { opponentId: "*", amount: 100, bullets: 1 }, a)).data.duels.find((d) => d.status === "pending");
+  assert.equal(sent.at(-1), "open:");                                                       // оголошення в канал, без адресата
   assert.deepEqual([open.opponentId, (await api("GET", "/contracts/duel/state", null, c)).data.duels.some((d) => d.id === open.id)], ["", true]);
   assert.equal((await api("POST", "/contracts/duel/accept", { id: open.id }, a)).status, 403);
   assert.equal((await api("POST", "/contracts/duel/decline", { id: open.id }, b)).status, 404);

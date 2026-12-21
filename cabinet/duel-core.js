@@ -89,7 +89,7 @@ function run(d, i, act, pick, rand, t) {
  *          live?: { phase: wait|draw|spin|shoot, seen: [ts, ts], acceptedAt, match?, first?, turn?, shots?, deadline? }, secret?,
  *          winnerId?, winnerName?, first?, shots?, match?, fee?, prize?, resolvedAt? }
  * opts.listMembers() → [{ id, name }]; opts.rand(n); opts.now()
- * opts.notify(kind, duel) — необовʼязково: "challenge" (особистий виклик кинуто) | "accepted" (виклик прийнято); помилки сповіщення грі не заважають
+ * opts.notify(kind, duel) — необовʼязково: "challenge" (особистий виклик кинуто) | "open" (відкритий виклик усім) | "accepted" (виклик прийнято); помилки сповіщення грі не заважають
  */
 export function createDuelApi(store, opts = {}) {
   const now = () => (opts.now ? opts.now() : Date.now());
@@ -146,7 +146,7 @@ export function createDuelApi(store, opts = {}) {
       const duel = { id: newId(), challengerId: u.id, challengerName: String(u.name || "").slice(0, 60), opponentId: opponent.id, opponentName: String(opponent.name || "").slice(0, 60),
         amount, bullets, status: "pending", ts: now() };
       if (!(await store.create(duel))) fail(409, "insufficient");
-      if (opponent.id) await notify("challenge", duel);
+      await notify(opponent.id ? "challenge" : "open", duel);
       return state(u);
     },
 
