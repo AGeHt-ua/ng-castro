@@ -216,7 +216,8 @@
 .cb-top li:nth-child(3) .cb-top__pos{ color:#d08a4f; }
 .cb-top img, .cb-person img, .cb-ava{ width:36px; height:36px; border-radius:50%; object-fit:cover; background:#1a1a1e; flex:none; }
 .cb-ava{ display:grid; place-items:center; font-weight:800; color:var(--c-muted); }
-.cb-top__name{ flex:1; min-width:0; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cb-top__name{ flex:1; min-width:0; font-weight:700; line-height:1.25; overflow-wrap:anywhere; }
+@media (max-width:1500px){ .ov-top .cb-top li{ gap:8px; } .ov-top .cb-top img, .ov-top .cb-top .cb-ava{ display:none; } }
 .cb-top__pts{ font:400 20px/1 var(--c-display); }
 
 .cb-invitedby{ display:flex; align-items:center; gap:14px; padding:14px; background:rgba(34,197,94,.08); border:1px solid rgba(34,197,94,.35); }
