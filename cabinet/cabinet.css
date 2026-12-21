@@ -1352,3 +1352,12 @@ html.sf-locked{ overflow:hidden; }
 .cash-req__body{ flex:1; min-width:240px; display:flex; flex-direction:column; gap:6px; }
 .cash-req__sum{ font:400 40px/1 var(--c-display); color:#fff; }
 .cash-req__who{ font-weight:700; }
+/* дуель: панель барабана й прокрутка */
+.dl__drum{ display:grid; justify-items:center; gap:6px; font-size:13px; line-height:1.4; text-align:center; color:var(--cb-muted, #a9abb6); }
+.dl__drum[hidden], .dl__respin[hidden]{ display:none; }
+.dl__drum b{ color:var(--cb-gold); } .dl__drum small{ display:block; font-size:12px; opacity:.8; }
+.dl__chambers{ display:flex; gap:6px; }
+.dl__chambers i{ display:grid; place-items:center; width:20px; height:20px; border-radius:50%; border:1px solid var(--cb-gold); background:#15151a; font:800 11px/1 var(--c-body); font-style:normal; color:var(--cb-gold); }
+.dl__chambers i::before{ content:"?"; }
+.dl__chambers i.is-empty{ border-color:var(--cb-line); opacity:.45; } .dl__chambers i.is-empty::before{ content:""; }
+.dl__respin{ padding:10px 18px; font-size:12px; }

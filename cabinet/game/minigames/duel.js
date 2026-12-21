@@ -3,10 +3,10 @@
 // За столом клієнт раз на секунду питає сервер про стан і показує нові кроки; свої ходи надсилає кнопками.
 // У демо на localhost (?demo=1) — те саме ядро (duel-core.js) з localStorage; за суперника в демо грає бот.
 // playDuel() — відкрити вікно дуелей.
-import { createDuelApi, DUEL_MAX_BET, DUEL_FEE_PCT, DUEL_CHAMBERS, DUEL_TURN_MS } from "/cabinet/duel-core.js?v=20261221f";
+import { createDuelApi, DUEL_MAX_BET, DUEL_FEE_PCT, DUEL_CHAMBERS, DUEL_TURN_MS, DUEL_SPINS } from "/cabinet/duel-core.js?v=20261221g";
 
 const API = "https://auth.family-castro.com";
-const SCENE = "/cabinet/game/minigames/duel-scene.js?v=20261221u";
+const SCENE = "/cabinet/game/minigames/duel-scene.js?v=20261221x";
 const isDemo = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get("demo");
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -15,7 +15,7 @@ const bulletsText = (n) => `${n} ${n === 1 ? "патрон" : n < 5 ? "патр�
 const ERR = {
   insufficient: "Не вистачає грошей на рахунку", bad_amount: `Ставка — ціле число від 1 до ${DUEL_MAX_BET.toLocaleString("uk-UA")}`, bad_bullets: `Патронів — від 1 до ${DUEL_CHAMBERS}`,
   self_duel: "Себе на дуель не викличеш", no_opponent: "Обери суперника зі списку сімʼї", too_many: "У тебе вже забагато відкритих викликів — дочекайся відповіді або скасуй",
-  already_handled: "Цей виклик уже закрито", not_your_turn: "Зараз не твій хід", busy: "Сервер зайнятий — натисни ще раз", not_found: "Виклик не знайдено", forbidden: "Прийняти може лише той, кого викликали",
+  already_handled: "Цей виклик уже закрито", not_your_turn: "Зараз не твій хід", no_spins: "Прокрутки закінчились", busy: "Сервер зайнятий — натисни ще раз", not_found: "Виклик не знайдено", forbidden: "Прийняти може лише той, кого викликали",
   no_access: "Доступ лише для членів сімʼї", unauthorized: "Сесія закінчилась — увійди знову", bot_unreachable: "Бот сімʼї не відповідає — спробуй ще раз", network: "Немає звʼязку з сервером",
 };
 const errText = (c) => ERR[c] || "Помилка: " + c;
@@ -81,8 +81,10 @@ if (isDemo) {
     const d = s.duels[id]; if (d?.status !== "live") return;
     const i = d.challengerId === me.id ? 1 : 0, u = { id: i ? d.opponentId : d.challengerId, name: i ? d.opponentName : d.challengerName }, L = d.live;
     await handle("POST", "/contracts/duel/live", { id }, u);
-    const act = L.phase === "draw" ? "draw" : L.turn === i ? { spin: "spin", shoot: "pull" }[L.phase] : null;
-    const key = L.phase + (L.shots?.length || 0);
+    let act = L.phase === "draw" ? "draw" : L.turn === i ? { spin: "spin", shoot: "pull" }[L.phase] : null;
+    const key = L.phase + (L.log?.length || 0);
+    if (act === "pull" && L.spins[i] && L.passed >= 2 && bot[id]?.key !== key && Math.random() < 0.6) bot[id] = { key, at: Date.now() + 2500, spin: true };   // коли стає гаряче — бот прокручує барабан
+    if (bot[id]?.key === key && bot[id].spin) act = "spin";
     if (!act) return void (bot[id] = null);
     if (bot[id]?.key !== key) bot[id] = { key, at: Date.now() + (act === "draw" ? 6000 : 2500 + Math.random() * 2500) };
     else if (Date.now() > bot[id].at) await handle("POST", "/contracts/duel/act", { id, act, pick: Math.random() < 0.5 ? 0 : 1 }, u);
@@ -157,7 +159,9 @@ function build() {
           <button type="button" class="dl__match" data-match="1" aria-label="Правий сірник"><i></i><small></small></button>
         </div>
         <p class="dl__cap" data-cap role="status" aria-live="polite"></p>
+        <div class="dl__drum" data-drum hidden><span class="dl__chambers" data-chambers aria-hidden="true"></span><span data-odds></span></div>
         <button type="button" class="ct-btn dl__trigger" data-trigger hidden>Натиснути на курок</button>
+        <button type="button" class="ct-btn ct-btn--ghost dl__respin" data-respin hidden>Прокрутити барабан</button>
         <div class="dl__stagebtns">
           <button type="button" class="ct-btn ct-btn--ghost dl__skip" data-view hidden>Вид: збоку</button>
           <button type="button" class="ct-btn ct-btn--ghost dl__skip" data-skip>Вийти</button>
@@ -181,7 +185,7 @@ function build() {
             ${Array.from({ length: DUEL_CHAMBERS }, (_, i) => `<label class="rl__bet"><input type="radio" name="bullets" value="${i + 1}"${i ? "" : " checked"}><span>${i + 1}</span></label>`).join("")}
           </fieldset>
           <div class="rl__row"><button class="ct-btn rl__go" data-go>Кинути виклик</button></div>
-          <p class="rl__rules">Виклич когось особисто або шукай суперника: відкритий виклик бачить уся сімʼя, приймає перший охочий. Твоя ставка списується одразу. Суперник має добу: приймає — ставить стільки ж, відмовляється — гроші повертаються. Дуель іде наживо, коли обоє зайшли за стіл: тягнете сірники — у кого коротка, той крутить барабан на ${DUEL_CHAMBERS} камор і тисне на курок першим, далі по черзі. На хід — ${DUEL_TURN_MS / 1000} секунд, потім курок спрацьовує сам. Якщо за добу за стіл не зібрались — ставки повертаються. Шанси рівні 50/50; що більше патронів, то швидше розвʼязка. Переможець забирає обидві ставки мінус комісія ${DUEL_FEE_PCT} % з виграшу. Найбільша ставка — ${money(DUEL_MAX_BET)}.</p>
+          <p class="rl__rules">Виклич когось особисто або шукай суперника: відкритий виклик бачить уся сімʼя, приймає перший охочий. Твоя ставка списується одразу. Суперник має добу: приймає — ставить стільки ж, відмовляється — гроші повертаються. Дуель іде наживо, коли обоє зайшли за стіл: тягнете сірники — у кого коротка, той крутить барабан на ${DUEL_CHAMBERS} камор і тисне на курок першим, далі по черзі. Перед своїм пострілом можеш прокрутити барабан ще раз — шанс пострілу знову стає «патронів із ${DUEL_CHAMBERS}»; таких прокруток у кожного ${DUEL_SPINS} на дуель. На хід — ${DUEL_TURN_MS / 1000} секунд, потім курок спрацьовує сам. Якщо за добу за стіл не зібрались — ставки повертаються. Шанси рівні 50/50; що більше патронів, то швидше розвʼязка. Переможець забирає обидві ставки мінус комісія ${DUEL_FEE_PCT} % з виграшу. Найбільша ставка — ${money(DUEL_MAX_BET)}.</p>
         </form>
         <div data-lists></div>
       </div>
@@ -194,6 +198,7 @@ function build() {
     if (e.target === dlg || e.target.closest("[data-close]")) return dlg.close();
     if (e.target.closest("[data-skip]")) return stopScene();
     if (e.target.closest("[data-trigger]")) return playing?.pull?.();
+    if (e.target.closest("[data-respin]")) return playing?.respin?.();
     if (e.target.closest("[data-view]")) return playing?.setView(playing.view === "first" ? "side" : "first");
     const m = e.target.closest("[data-match]");
     if (m) return playing?.pick?.(Number(m.dataset.match));
@@ -264,7 +269,7 @@ function stopScene() {
   playing.scene?.stop();
   const d = playing.duel; playing = null;
   if (!dlg) return;
-  $("[data-trigger]").hidden = true; $("[data-matches]").hidden = true;
+  $("[data-trigger]").hidden = true; $("[data-respin]").hidden = true; $("[data-drum]").hidden = true; $("[data-matches]").hidden = true;
   $("[data-stage]").hidden = true; $("[data-stage]").classList.remove("is-fear", "is-hit"); $("[data-lobby]").hidden = false;
   if (d.status === "done") {
     const won = d.winnerId === meId();
@@ -278,17 +283,25 @@ function stopScene() {
 // Сісти за стіл (жива дуель) або переглянути завершену. Нові кроки зі стану сервера стають у чергу й показуються по одному.
 async function watch(d) {
   const names = [d.challengerName, d.opponentName], tags = [...dlg.querySelectorAll("[data-name]")], cap = $("[data-cap]"), stage = $("[data-stage]");
-  const trigger = $("[data-trigger]"), matches = $("[data-matches]"), viewBtn = $("[data-view]");
+  const trigger = $("[data-trigger]"), respin = $("[data-respin]"), drum = $("[data-drum]"), matches = $("[data-matches]"), viewBtn = $("[data-view]");
   const mine = d.challengerId === meId() ? 0 : 1, replay = d.status === "done";
   entered.add(d.id);
   $("[data-lobby]").hidden = true; stage.hidden = false; stage.classList.remove("is-fear", "is-hit");
   tags.forEach((t, i) => { t.textContent = names[i]; t.classList.remove("is-on", "is-out"); });
-  trigger.hidden = true; matches.hidden = true; matches.className = "dl__matches";
+  trigger.hidden = true; respin.hidden = true; drum.hidden = true; matches.hidden = true; matches.className = "dl__matches";
   $("[data-skip]").textContent = replay ? "До викликів" : "Вийти";
   const P = playing = { duel: d, view: replay ? "side" : "first" };
   const on = () => playing === P;
   let scene = null, queue = Promise.resolve(), offset = 0, sending = false, turnSince = 0;
-  const cur = { match: false, spun: false, n: 0, end: false };
+  const cur = { match: false, spun: false, n: 0, end: false, turn: null };
+  // панель барабана: скільки камор уже проклацано після останньої прокрутки (де патрони — не знає ніхто, крім сервера)
+  let passed = 0;
+  const drawDrum = () => {
+    const b = P.duel.bullets, left = DUEL_CHAMBERS - passed, sp = P.duel.live?.spins;
+    drum.hidden = false;
+    $("[data-chambers]").innerHTML = Array.from({ length: DUEL_CHAMBERS }, (_, i) => `<i${i < passed ? ' class="is-empty"' : ""}></i>`).join("");
+    $("[data-odds]").innerHTML = `${bulletsText(b)} · камор лишилось ${left} · шанс пострілу <b>${Math.round((b / left) * 100)} %</b>` + (sp ? `<small>Прокруток: у тебе ${sp[mine]}, у суперника ${sp[1 - mine]}</small>` : "");
+  };
   const step = (fn) => { queue = queue.then(() => on() && fn()).catch((e) => console.warn("duel step", e)); };
   const turn = (s) => tags.forEach((t, i) => t.classList.toggle("is-on", i === s));
   P.setView = (v) => { P.view = v; scene?.setView(v); viewBtn.textContent = v === "first" ? "Вид: з очей" : "Вид: збоку"; };
@@ -296,13 +309,13 @@ async function watch(d) {
   // кнопки під поточний стан — лише коли всі попередні кроки вже показано
   const controls = () => {
     const x = P.duel, L = x.live;
-    P.pull = P.pick = null; trigger.hidden = true;
+    P.pull = P.pick = P.respin = null; trigger.hidden = true; respin.hidden = true;
     let fear = 0;
     if (x.status !== "live") { scene?.setFear(0); stage.classList.remove("is-fear"); return; }
     const left = L.deadline ? ` · ${Math.max(0, Math.ceil((L.deadline - Date.now() - offset) / 1000))} с` : "";
     const send = (act, pick) => async () => {
       if (sending) return;
-      sending = true; trigger.hidden = true;
+      sending = true; trigger.hidden = true; respin.hidden = true;
       try { sync((await call("POST", "/contracts/duel/act", { id: x.id, act, pick })).duel); } catch (e) { if (!["not_your_turn", "already_handled"].includes(e.message)) cap.textContent = errText(e.message); }
       sending = false;
     };
@@ -315,6 +328,8 @@ async function watch(d) {
     else if (L.phase === "spin") { cap.textContent = `Коротка в тебе. Крути барабан.${left}`; button("Крутити барабан", "spin"); }
     else {
       cap.textContent = `Твій хід. Револьвер біля скроні — тисни на курок.${left}`; button("Натиснути на курок", "pull");
+      if (L.spins?.[mine]) { respin.textContent = `Прокрутити барабан (лишилось ${L.spins[mine]})`; respin.hidden = sending; P.respin = send("spin"); }
+      drawDrum();
       turnSince ||= Date.now();
       fear = Math.min(1, 0.4 + (Date.now() - turnSince) / DUEL_TURN_MS);                       // що довше тягнеш — то сильніше трясе
     }
@@ -327,6 +342,7 @@ async function watch(d) {
     if (!on() || !x) return;
     P.duel = x;
     const L = x.live || {}, done = x.status === "done", first = done ? x.first : L.first, match = done ? x.match : L.match, shots = (done ? x.shots : L.shots) || [];
+    const log = (done ? x.log : L.log) || shots.map((h) => (h ? "b" : "c"));                  // старі дуелі — без журналу прокруток
     if (!["live", "done"].includes(x.status)) return step(() => { cap.textContent = "Дуель скасовано, ставки повернуто."; });
     if (!cur.match && first != null) {
       cur.match = true;
@@ -343,16 +359,27 @@ async function watch(d) {
       cur.spun = true;
       step(async () => {
         turn(first); cap.textContent = `${first === mine ? "Ти крутиш" : names[first] + " крутить"} барабан… ${bulletsText(x.bullets)} із ${DUEL_CHAMBERS}.`;
-        await scene?.spin(first); await scene?.aim(first);
+        await scene?.spin(first, x.bullets); passed = 0; drawDrum(); await scene?.aim(first);
       });
     }
-    while (cur.n < shots.length) {
-      const i = cur.n++, s = (first + i) % 2, hit = shots[i];
+    while (cur.n < log.length) {
+      const ev = log[cur.n++], s = (cur.turn ??= first), hit = ev === "b";
+      const quiet = () => { P.pull = P.respin = null; trigger.hidden = true; respin.hidden = true; scene?.setFear(0); stage.classList.remove("is-fear"); };
+      if (ev === "S") {                                                                         // прокрутка перед пострілом
+        step(async () => {
+          quiet(); cap.textContent = `${s === mine ? "Ти прокручуєш" : names[s] + " прокручує"} барабан…`;
+          if (scene) await scene.respin(s); else await wait(900);
+          passed = 0; drawDrum();
+        });
+        continue;
+      }
+      if (!hit) cur.turn = 1 - s;
       step(async () => {
-        P.pull = null; trigger.hidden = true; scene?.setFear(0); stage.classList.remove("is-fear");
+        quiet();
         if (replay) { cap.textContent = `${names[s]} тримає револьвер біля скроні…`; await wait(1200); }
         cap.textContent = hit ? "ПОСТРІЛ!" : `${s === mine ? "Ти" : names[s]}: клац. Порожньо.`;
         if (hit && s === mine) stage.classList.add("is-hit");
+        if (!hit) { passed++; drawDrum(); }
         if (scene) await scene.shot(s, hit); else await wait(700);
         if (!hit) { turn(1 - s); await scene?.aim(1 - s); }
       });

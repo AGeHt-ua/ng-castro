@@ -1,7 +1,8 @@
 // Дуель «Російська рулетка» в кабінеті: учасник викликає іншого члена сімʼї, ставить гроші з рахунку й обирає кількість патронів.
 // Ставка того, хто викликав, списується одразу; суперник приймає (ставить стільки ж) або відмовляється (гроші повертаються).
 // Далі дуель іде наживо, крок за кроком, і кожен крок вирішує сервер: обоє заходять за стіл → тягнуть сірники (коротка — перший) →
-// перший крутить барабан на 6 камор → тиснуть на курок по черзі до першого пострілу. Хто тягне час довше 30 с — за нього ходить сервер.
+// перший крутить барабан на 6 камор → тиснуть на курок по черзі до першого пострілу. Перед своїм пострілом можна ще раз прокрутити
+// барабан (по 2 рази на гравця) — шанс пострілу знову стає «патронів із 6». Хто тягне час довше 30 с — за нього тисне на курок сервер.
 // Хто «отримав кулю» — програв; переможець забирає банк мінус комісія. Де лежать патрони, клієнт не знає до самого пострілу.
 // Той самий код працює у Worker-і (D1) і в демо кабінету на localhost (localStorage).
 
@@ -16,6 +17,7 @@ export const DUEL_CHAMBERS = 6;
 export const DUEL_MAX_PENDING = 5;              // скільки викликів одна людина може тримати відкритими
 export const DUEL_TTL_MS = 24 * 3600 * 1000;    // виклик без відповіді (або прийнятий, але за стіл не зібрались) згорає, гроші повертаються
 export const DUEL_TURN_MS = 30_000;             // стільки є на хід; далі сервер ходить сам
+export const DUEL_SPINS = 2;                    // стільки разів за дуель кожен може прокрутити барабан перед своїм пострілом
 export const DUEL_SEEN_MS = 6000;               // гравець «за столом», якщо озивався не давніше
 
 // Рівномірне ціле 0..n-1 з криптографічного генератора.
@@ -40,6 +42,7 @@ export function rollShots(bullets, rand = randomInt) {
 }
 
 // Один крок живої дуелі. d — дуель зі status "live"; i — хто діє (0 — хто викликав, 1 — кого викликали); act — "seen" | "draw" | "spin" | "pull" | null.
+// live.log — що вже сталося з барабаном, по порядку: "S" — прокрутили (перед своїм пострілом), "c" — клац, "b" — постріл; live.passed — клацань після останньої прокрутки.
 // Спершу сервер доганяє прострочені ходи, потім виконує дію. Повертає { next, result } (result — підсумок, якщо пролунав постріл) або null, якщо нічого не змінилось.
 function run(d, i, act, pick, rand, t) {
   const n = structuredClone(d), L = n.live;
@@ -49,10 +52,13 @@ function run(d, i, act, pick, rand, t) {
     if (a === "draw") {                                   // хто перший схопив сірник — тягне; другому лишається інший
       const short = rand(2) === 1;
       L.match = { by: who, pick: p, short }; L.first = L.turn = short ? who : 1 - who; L.phase = "spin";
-    } else if (a === "spin") { n.secret = { seq: rollShots(d.bullets, rand) }; L.shots = []; L.phase = "shoot"; }
-    else {
-      const hit = n.secret.seq[L.shots.length]; L.shots.push(hit);
-      if (hit) return { first: L.first, shots: L.shots, match: L.match, winnerId: ids[1 - L.turn], winnerName: names[1 - L.turn], fee: duelFee(d.amount), prize: duelPrize(d.amount), resolvedAt: t };
+    } else if (a === "spin") {
+      n.secret = { seq: rollShots(d.bullets, rand) }; L.passed = 0;
+      if (L.phase === "shoot") { L.spins[who]--; L.log.push("S"); return null; }      // прокрутка посеред дуелі: хід і час лишаються ті самі
+      L.shots = []; L.log = []; L.spins = [DUEL_SPINS, DUEL_SPINS]; L.phase = "shoot";
+    } else {
+      const hit = n.secret.seq[L.passed++]; L.shots.push(hit); L.log.push(hit ? "b" : "c");
+      if (hit) return { first: L.first, shots: L.shots, log: L.log, match: L.match, winnerId: ids[1 - L.turn], winnerName: names[1 - L.turn], fee: duelFee(d.amount), prize: duelPrize(d.amount), resolvedAt: t };
       L.turn = 1 - L.turn;
     }
     L.deadline = base + DUEL_TURN_MS; return null;
@@ -69,7 +75,9 @@ function run(d, i, act, pick, rand, t) {
     if (t - L.seen[1 - i] <= DUEL_SEEN_MS) { L.phase = "draw"; L.deadline = t + DUEL_TURN_MS; }   // обоє за столом — тягнемо сірники
     return { next: n, result };
   }
-  if (ACT[L.phase] !== act || (act !== "draw" && L.turn !== i)) fail(409, "not_your_turn");
+  const respin = act === "spin" && L.phase === "shoot";
+  if ((ACT[L.phase] !== act && !respin) || (act !== "draw" && L.turn !== i)) fail(409, "not_your_turn");
+  if (respin && !L.spins[i]) fail(409, "no_spins");
   if (act === "draw" && pick !== 0 && pick !== 1) fail(400, "bad_request");
   result = one(i, act, pick, t);
   return { next: n, result };
@@ -86,8 +94,8 @@ function run(d, i, act, pick, rand, t) {
  *   finish(duel, result) → bool — лише live: записати підсумок і зарахувати виграш переможцю
  *   close(duel, status, ts) → bool — з pending або live: статус declined | cancelled | expired і повернення ставок усім, хто їх вніс
  * duel = { id, challengerId, challengerName, opponentId, opponentName, amount, bullets, status, ts, ver,
- *          live?: { phase: wait|draw|spin|shoot, seen: [ts, ts], acceptedAt, match?, first?, turn?, shots?, deadline? }, secret?,
- *          winnerId?, winnerName?, first?, shots?, match?, fee?, prize?, resolvedAt? }
+ *          live?: { phase: wait|draw|spin|shoot, seen: [ts, ts], acceptedAt, match?, first?, turn?, shots?, log?, passed?, spins?: [n, n], deadline? }, secret?,
+ *          winnerId?, winnerName?, first?, shots?, log?, match?, fee?, prize?, resolvedAt? }
  * opts.listMembers() → [{ id, name }]; opts.rand(n); opts.now()
  * opts.notify(kind, duel) — необовʼязково: "challenge" (особистий виклик кинуто) | "open" (відкритий виклик усім) | "accepted" (виклик прийнято); помилки сповіщення грі не заважають
  */
@@ -128,7 +136,7 @@ export function createDuelApi(store, opts = {}) {
     return {
       me: { id: u.id, name: u.name }, balance: await store.balance(u.id), maxBet: DUEL_MAX_BET, feePct: DUEL_FEE_PCT, chambers: DUEL_CHAMBERS,
       members: (await members()).filter((m) => m.id !== u.id).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
-      duels: list.map(pub), turnMs: DUEL_TURN_MS, serverTime: now(),
+      duels: list.map(pub), turnMs: DUEL_TURN_MS, spins: DUEL_SPINS, serverTime: now(),
     };
   };
 
@@ -170,7 +178,7 @@ export function createDuelApi(store, opts = {}) {
       return { duel: pub(await step(d, d.challengerId === u.id ? 0 : 1, "seen")), serverTime: now() };
     },
 
-    // Хід: act = "draw" (pick 0|1 — який сірник) | "spin" | "pull".
+    // Хід: act = "draw" (pick 0|1 — який сірник) | "spin" (перший раз — зарядити й крутнути; далі — прокрутка перед своїм пострілом) | "pull".
     "POST /contracts/duel/act": async (u, b) => {
       if (!["draw", "spin", "pull"].includes(b?.act)) fail(400, "bad_request");
       const d = await mine(u, b?.id, "live");

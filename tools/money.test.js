@@ -276,6 +276,13 @@ test("дуель: ставки блокуються, переможець отр
   const spun = await act(a, "spin");
   assert.equal(spun.data.duel.live.phase, "shoot");
   assert.ok(!JSON.stringify(spun.data).includes("seq") && !JSON.stringify((await api("GET", "/contracts/duel/state", null, b)).data).includes("seq"));
+  // прокрутка перед своїм пострілом: барабан перемішано, хід і час ті самі; не у свій хід — не можна
+  assert.equal((await act(b, "spin")).data.error, "not_your_turn");
+  script = [2, 1];
+  const re = (await act(a, "spin")).data.duel.live;
+  script = [2, 1]; await act(a, "spin"); script = [2, 1];
+  assert.equal((await act(a, "spin")).data.error, "no_spins");                              // лише дві прокрутки на гравця
+  assert.deepEqual([re.phase, re.turn, (await live(a)).live.spins, (await live(a)).live.log, re.passed, re.deadline], ["shoot", 0, [0, 2], ["S", "S"], 0, spun.data.duel.live.deadline]);
   // двоє натискань одночасно — рахується одне; далі хід суперника
   const pulls = await Promise.all([act(a, "pull"), act(a, "pull")]);
   assert.deepEqual(pulls.map((r) => r.status).sort(), [200, 409]);
@@ -284,7 +291,7 @@ test("дуель: ставки блокуються, переможець отр
   // суперник тягне час — через 30 с сервер тисне за нього: постріл, він програв
   clock += DUEL_TURN_MS + 1;
   const done = await live(a);
-  assert.deepEqual([done.status, done.winnerId, done.first, done.shots, done.fee, done.prize, done.secret], ["done", a.id, 0, [false, true], 40, 760, undefined]);
+  assert.deepEqual([done.status, done.winnerId, done.first, done.shots, done.log, done.fee, done.prize, done.secret], ["done", a.id, 0, [false, true], ["S", "S", "c", "b"], 40, 760, undefined]);
   assert.deepEqual([await bal(a), await bal(b)], [600 + 760, 100]);
   assert.equal((await act(b, "pull")).status, 409);
   assert.equal((await live(b)).status, "done");
