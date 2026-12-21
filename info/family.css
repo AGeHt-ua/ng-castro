@@ -315,26 +315,6 @@ body.fm-lock{ overflow:hidden; }
 .fm-map .map__tools button{ width:36px; height:36px; border-radius:0; border-color:rgba(255,255,255,.16); background:rgba(8,8,10,.85); color:#fff; font-size:17px; }
 .fm-map .map__tools button:hover{ background:var(--c-red); border-color:var(--c-red); }
 .fm-map .map__attr{ z-index:4; }
-/* мітка особняка: радар + табличка */
-.fm-map .map__spot.hq{ pointer-events:none; }
-.fm-map .map__spot.hq .map__dot{
-  position:relative; width:52px!important; height:52px!important; border-radius:50%;
-  background:rgba(224,24,45,.12); border:2px solid var(--c-red-hot);
-  box-shadow:0 0 0 4px rgba(224,24,45,.25), 0 0 30px rgba(255,42,61,.8), inset 0 0 18px rgba(255,42,61,.5);
-}
-.fm-map .map__spot.hq .map__dot::before, .fm-map .map__spot.hq .map__dot::after{
-  content:""; position:absolute; left:50%; top:50%; width:120px; height:120px; margin:-60px 0 0 -60px; border-radius:50%;
-  border:2px solid rgba(255,42,61,.9); opacity:0; animation:fmMapPing 2.4s cubic-bezier(.2,.7,.2,1) infinite;
-}
-.fm-map .map__spot.hq .map__dot::after{ animation-delay:1.2s; }
-.fm-map .map__spot.hq .map__label{
-  position:absolute; left:calc(50% + 36px); bottom:calc(50% + 30px);
-  padding:9px 14px 10px; white-space:nowrap; border-radius:0;
-  background:rgba(8,8,10,.9); border:1px solid rgba(255,42,61,.7); border-left:3px solid var(--c-red);
-  font:400 18px/1 var(--c-display); letter-spacing:.06em; text-transform:uppercase; color:#fff;
-  box-shadow:0 10px 30px rgba(0,0,0,.5); animation:fmMapTagIn .6s .9s cubic-bezier(.2,.7,.2,1) both;
-}
-.fm-map .map__spot.hq .map__label::before{ content:"Особняк"; display:block; margin-bottom:5px; font:800 11px/1 var(--c-body); letter-spacing:.3em; color:var(--c-red-hot); }
 
 /* червоний відтінок поверх карти — у стилі сайту */
 
@@ -365,10 +345,10 @@ body.fm-lock{ overflow:hidden; }
 .fm-map__coords{ margin-left:auto; font:600 12px/1 ui-monospace, Consolas, monospace; letter-spacing:.12em; color:var(--c-dim); }
 .fm-map__coords span{ color:#fff; }
 .fm-map__zoom{ white-space:nowrap; }
+.fm-map__zoom[hidden]{ display:none; }
 
 @keyframes fmMapFade{ from{ opacity:0; } }
 @keyframes fmMapIn{ from{ opacity:0; transform:translateY(24px) scale(.97); } }
-@keyframes fmMapPing{ 0%{ transform:scale(.3); opacity:1; } 100%{ transform:scale(1.6); opacity:0; } }
 @keyframes fmMapTag{ from{ opacity:0; transform:translate(56px, -78px); } }
 @keyframes fmMapCrossX{ from{ transform:scaleX(0); } }
 @keyframes fmMapCrossY{ from{ transform:scaleY(0); } }
@@ -380,7 +360,6 @@ body.fm-lock{ overflow:hidden; }
   .fm-map__title{ display:none; }
   .fm-map__live{ margin-right:auto; }
   .fm-map__view{ height:calc(100svh - 260px); }
-  .fm-map .map__spot.hq .map__label{ font-size:14px; left:calc(50% + 26px); }
   .fm-map__coords{ display:none; }
   .fm-map__zoom{ margin-left:auto; }
   .fm-map__addr b{ font-size:20px; }

@@ -63,8 +63,7 @@
     });
   });
 
-  // ---------- Штаб: особняк на живій карті GTA 5 (/map/) ----------
-  // Ігрові координати особняка: X −30, Y 398 (провулок Джентрі, Західний Вайнвуд).
+  // ---------- Карта сімʼї на живій карті GTA 5 (/map/): точки ставить керівництво в кабінеті ----------
   const map = document.getElementById("fmMap");
   const mapBtn = document.querySelector("[data-map-open]");
   if (map && mapBtn) {
@@ -72,33 +71,26 @@
     const zoomBtn = map.querySelector(".fm-map__zoom");
     const closeBtn = map.querySelector(".fm-map__close");
     const CALIB = { ax: 13.45, ay: 3.44, aX: -4000, aY: 8000, bx: 78.2, by: 99.53, bX: 4000, bY: -4000 };
-    const HQ = { X: -30, Y: 398 };
-    // ігрові X/Y → «канонічні %» карти
-    const hqPct = {
-      x: CALIB.ax + ((HQ.X - CALIB.aX) * (CALIB.bx - CALIB.ax)) / (CALIB.bX - CALIB.aX),
-      y: CALIB.ay + ((HQ.Y - CALIB.aY) * (CALIB.by - CALIB.ay)) / (CALIB.bY - CALIB.aY),
-    };
-    const DB = { settings: { mapStyle: "dark", mapCalib: CALIB }, spots: [{ id: "hq", name: "Family Castro", water: "hq", r: 4, x: hqPct.x, y: hqPct.y }] };
+    const DB = { settings: { mapStyle: "dark", mapCalib: CALIB }, spots: [] };
     const NEAR = 5, FAR = 12;
-    let gta = null, zoomed = false, mapFocus = null, cur = "hq";
+    let gta = null, zoomed = false, mapFocus = null, cur = null;
     // Точки сімʼї з кабінету (Керівництво → Керування). Клік по точці — підлітаємо до неї, внизу її назва й координати.
     const addr = map.querySelector(".fm-map__addr"), xy = map.querySelector(".fm-map__coords");
-    const hqFoot = [addr.innerHTML, xy.innerHTML];
     const pick = (id) => {
       const p = DB.spots.find((s) => s.id === id); if (!p) return;
       cur = id;
-      if (id === "hq") { addr.innerHTML = hqFoot[0]; xy.innerHTML = hqFoot[1]; }
-      else {
-        addr.innerHTML = "<small></small><b></b>"; addr.firstChild.textContent = p.note || "Точка сімʼї"; addr.lastChild.textContent = p.name;
-        xy.innerHTML = "X <span></span> • Y <span></span>"; xy.children[0].textContent = p.X; xy.children[1].textContent = p.Y;
-      }
+      addr.innerHTML = "<small></small><b></b>"; addr.firstChild.textContent = p.note || "Точка сімʼї"; addr.lastChild.textContent = p.name;
+      xy.innerHTML = "X <span></span> • Y <span></span>"; xy.children[0].textContent = p.X; xy.children[1].textContent = p.Y;
+      zoomBtn.hidden = false;
       gta?.redraw({ selected: id });
     };
     fetch("https://auth.family-castro.com/board/points").then((r) => r.json()).then((d) => {
       for (const p of d.points || []) DB.spots.push({ ...p, id: "p" + p.id, water: "pt", r: p.icon ? 7 : 4,
         x: CALIB.ax + ((p.X - CALIB.aX) * (CALIB.bx - CALIB.ax)) / (CALIB.bX - CALIB.aX), y: CALIB.ay + ((p.Y - CALIB.aY) * (CALIB.by - CALIB.ay)) / (CALIB.bY - CALIB.aY) });
-      gta?.redraw();
+      if (gta) { gta.redraw(); if (!cur) start(); }
     }).catch(() => {});
+    // перша точка — куди «підлітаємо» при відкритті; точок немає — просто вся карта
+    const start = () => { if (DB.spots[0]) { pick(DB.spots[0].id); setZoom(false, true); } };
 
     const setZoom = (on, animate = true) => {
       zoomed = on;
@@ -110,7 +102,7 @@
       if (gta) return gta;
       const mod = await import("/map/map.js?v=3");
       mod.configureMap({ getDb: () => DB, pref: (k, d) => d });
-      gta = mod.mountMap(gtaEl, { selected: "hq", labels: true, onSelect: (id) => { pick(id); setZoom(true); } });
+      gta = mod.mountMap(gtaEl, { labels: true, onSelect: (id) => { pick(id); setZoom(true); } });
       return gta;
     };
     const openMap = async () => {
@@ -120,10 +112,9 @@
       closeBtn.focus();
       try {
         await ensureMap();
-        pick("hq");
-        // спершу вся карта, потім «підлітаємо» до особняка
+        // спершу вся карта, потім «підлітаємо» до першої точки
         gta.fit();
-        requestAnimationFrame(() => setTimeout(() => setZoom(false, true), 250));
+        requestAnimationFrame(() => setTimeout(start, 250));
       } catch (e) {
         gtaEl.innerHTML = '<p class="fm-map__err">Не вдалося завантажити карту. Спробуйте ще раз.</p>';
       }
