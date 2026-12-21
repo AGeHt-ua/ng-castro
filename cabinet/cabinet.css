@@ -1191,3 +1191,8 @@ html.sf-locked{ overflow:hidden; }
 #fmap .pt-map{ height:560px; }
 #fmap .pt-list{ max-height:300px; }
 @media (max-width:900px){ #fmap .pt-map{ height:380px; } }
+.pt-pop{ position:absolute; z-index:5; max-width:260px; display:grid; gap:6px; padding:10px 12px; background:rgba(8,8,10,.94); border:1px solid rgba(255,42,61,.5); border-left:3px solid var(--c-red); box-shadow:0 10px 30px rgba(0,0,0,.55); pointer-events:none; overflow-wrap:anywhere; }
+.pt-pop[hidden]{ display:none; }
+.pt-pop b{ font-size:14px; }
+.pt-pop p{ margin:0; font-size:13px; line-height:1.4; color:rgba(255,255,255,.82); }
+.pt-pop small{ font-size:11px; color:var(--c-dim); }

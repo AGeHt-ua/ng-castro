@@ -246,6 +246,24 @@ function mapEditor(node, cfg) {
     syncDraw(); redraw();
   };
   const pick = (id) => { const p = items.find((x) => x.id === id); if (p) { cur = { ...p, kind: kindOf(p) }; sync(); } };
+  // Віконце опису: при наведенні на точку чи зону; після кліку лишається, доки не клацнеш деінде.
+  const pop = document.createElement("div"); pop.className = "pt-pop"; pop.hidden = true;
+  let pinned = null, lastEv = null;
+  const showPop = (id, e) => {
+    const p = items.find((x) => x.id === id);
+    if (!p || !e) { pop.hidden = true; return; }
+    pop.innerHTML = `<b>${kindOf(p) === "zone" ? `<i class="pt-dot" style="background:${esc(p.color)}"></i>` : p.icon ? esc(p.icon) + " " : ""}${esc(p.name)}</b>
+      ${p.note ? `<p>${esc(p.note)}</p>` : ""}<small>${kindOf(p) === "zone" ? "Зона" : `X ${p.X} • Y ${p.Y}`}${p.byName ? ` · додав ${esc(p.byName)}` : ""}</small>`;
+    pop.hidden = false;
+    const r = mapEl.getBoundingClientRect();
+    pop.style.left = Math.max(8, Math.min(e.clientX - r.left + 14, r.width - pop.offsetWidth - 8)) + "px";
+    pop.style.top = Math.max(8, Math.min(e.clientY - r.top + 14, r.height - pop.offsetHeight - 8)) + "px";
+  };
+  const hit = (e) => { const t = e.target.closest?.(".map__spot[data-id], .map__shape[data-id]"); return t && mapEl.contains(t) ? t.dataset.id : null; };
+  mapEl.addEventListener("pointermove", (e) => { if (!pinned && e.buttons === 0) showPop(hit(e), e); });
+  mapEl.addEventListener("pointerleave", () => { if (!pinned) pop.hidden = true; });
+  mapEl.addEventListener("pointerdown", (e) => { lastEv = e; pinned = null; pop.hidden = true; }, true);
+  mapEl.addEventListener("wheel", () => { pinned = null; pop.hidden = true; }, { passive: true });
   const place = (id, pct) => {
     if (!canEdit) return;
     if (id && id !== "new" && id !== cur.id) { pick(id); if (kindOf(cur) === "zone") return; }
@@ -282,7 +300,8 @@ function mapEditor(node, cfg) {
       $(".pt-icons").innerHTML = `<button type="button" data-pt="icon" data-icon="" title="Без значка">●</button>` + (st.icons || POINT_ICONS).map((i) => `<button type="button" data-pt="icon" data-icon="${i}">${i}</button>`).join("");
       $(".pt-colors").innerHTML = colors.map((c) => `<button type="button" data-pt="color" data-color="${esc(c)}" style="--c:${esc(c)}" aria-label="Колір"></button>`).join("");
       mod.configureMap({ getDb: () => ({ settings: { mapStyle: "dark", mapCalib: CALIB }, spots: spots() }), pref: (k, d) => d });
-      map = mod.mountMap(mapEl, { labels: true, editable: canEdit, onPlace: (pct) => place(null, pct), onMove: place, onSelect: (id) => { if (id !== "new") pick(id); } });
+      map = mod.mountMap(mapEl, { labels: false, editable: canEdit, onPlace: (pct) => place(null, pct), onMove: place, onSelect: (id) => { if (id === "new") return; pick(id); pinned = id; showPop(id, lastEv); } });
+      mapEl.appendChild(pop);
       sync();
     } catch (e) { mapEl.innerHTML = `<div class="ct-empty">${esc(errText(e.message))}</div>`; }
   })();
