@@ -130,6 +130,8 @@ test("дошка: пише лише керівництво, закріплене
   assert.equal((await api("POST", "/board/point", { point: { name: "Склад", X: "", Y: 20 } }, lead)).data.error, "bad_coords");
   const made = (await api("POST", "/board/point", { point: { name: "Склад", X: 10.4, Y: -20 } }, lead)).data.point;
   assert.deepEqual([made.X, made.Y], [10, -20]);
+  assert.equal((await api("POST", "/board/point", { point: { id: made.id, name: "Склад", icon: "<img>", X: 1, Y: 1 } }, lead)).data.point.icon, "");
+  assert.equal((await api("POST", "/board/point", { point: { id: made.id, name: "Склад", icon: "📦", X: 1, Y: 1 } }, lead)).data.point.icon, "📦");
   await api("POST", "/board/point", { point: { id: made.id, name: "Склад 2", X: 0, Y: 0 } }, lead);
   assert.deepEqual((await api("GET", "/board/points", null, member)).data.points.map((p) => p.name), ["Склад 2"]);
   assert.equal((await api("POST", "/board/point/delete", { id: made.id }, lead)).data.points.length, 0);

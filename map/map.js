@@ -245,7 +245,7 @@ export function mountMap(el, opts = {}) {
       const q = project(shaped ? shapeCenter(s.shape) : s, style);
       const size = Math.max(14, (s.r || 4) * 4);
       const label = o.labels ? `<span class="map__label">${esc(s.name)}${o.extra ? o.extra(s) : ""}</span>` : "";
-      return `<div class="map__spot ${cls(s)} ${shaped ? "shaped" : ""}" data-id="${s.id}" style="left:${q.x}%;top:${q.y}%">${shaped ? "" : `<span class="map__dot" style="width:${size}px;height:${size}px"></span>`}${label}</div>`;
+      return `<div class="map__spot ${cls(s)} ${shaped ? "shaped" : ""}" data-id="${s.id}" style="left:${q.x}%;top:${q.y}%">${shaped ? "" : `<span class="map__dot${s.icon ? " has-icon" : ""}" style="width:${size}px;height:${size}px">${esc(s.icon || "")}</span>`}${label}</div>`;
     }).join("") + `<div class="map__handles"></div>`;
     renderEdit();
     el.classList.toggle("editing", !!o.editable);

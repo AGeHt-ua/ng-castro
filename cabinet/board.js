@@ -1,6 +1,6 @@
 // Дошка сімʼї на головній кабінету («Огляд»): оголошення й новини від керівництва + дні народження.
 // API auth.family-castro.com/board/*; у демо на localhost (?demo=1) — те саме ядро (board-core.js) з localStorage.
-import { createBoardApi, BOARD_TAGS } from "./board-core.js?v=20261222";
+import { createBoardApi, BOARD_TAGS, POINT_ICONS } from "./board-core.js?v=20261222c";
 
 const API = "https://auth.family-castro.com";
 const root = document.getElementById("cbBoard");
@@ -188,6 +188,7 @@ export function mountPoints(slot) {
         <div class="pt-form">
           <label>Назва<input class="sf-in" name="name" maxlength="40" placeholder="Напр.: Склад сімʼї"></label>
           <label>Підпис <small>(необовʼязково)</small><input class="sf-in" name="note" maxlength="40" placeholder="Напр.: район або вулиця"></label>
+          <div class="pt-icons" role="radiogroup" aria-label="Значок"><button type="button" data-pt="icon" data-icon="" title="Без значка">●</button>${POINT_ICONS.map((i) => `<button type="button" data-pt="icon" data-icon="${i}">${i}</button>`).join("")}</div>
           <div class="pt-xy"><label>X<input class="sf-in" name="X" type="number" min="-4000" max="4000" step="1"></label><label>Y<input class="sf-in" name="Y" type="number" min="-4000" max="8000" step="1"></label></div>
           <div class="ct-actions"><button type="button" class="ct-btn" data-pt="save">Зберегти</button><button type="button" class="ct-btn ct-btn--ghost" data-pt="new">＋ Нова</button><button type="button" class="ct-btn ct-btn--ghost" data-pt="del">Видалити</button></div>
         </div>
@@ -202,14 +203,15 @@ export function mountPoints(slot) {
     if (!mod) return [];
     const list = points.map((p) => (p.id === cur.id && hasXY(cur) ? { ...p, ...cur } : p));
     if (!cur.id && hasXY(cur)) list.push({ ...cur, id: "new", name: cur.name || "Нова точка" });
-    return list.map((p) => ({ id: p.id, name: p.name, water: "pt", r: 4, ...toPct(p) }));
+    return list.map((p) => ({ id: p.id, name: p.name, icon: p.icon, water: "pt", r: p.icon ? 7 : 4, ...toPct(p) }));
   };
   const redraw = () => map?.redraw({ selected: cur.id || "new" });
   const sync = () => {
     for (const k of ["name", "note", "X", "Y"]) inp(k).value = cur[k] ?? "";
     node.querySelector('[data-pt="del"]').hidden = !cur.id;
+    node.querySelectorAll('[data-pt="icon"]').forEach((b) => b.classList.toggle("is-on", b.dataset.icon === (cur.icon || "")));
     node.querySelector('[data-pt="count"]').textContent = `${points.length} з 40`;
-    node.querySelector(".pt-list").innerHTML = points.map((p) => `<li><button type="button" data-pt="pick" data-id="${esc(p.id)}" class="${p.id === cur.id ? "is-on" : ""}"><b>${esc(p.name)}</b><small>X ${p.X} • Y ${p.Y}</small></button></li>`).join("")
+    node.querySelector(".pt-list").innerHTML = points.map((p) => `<li><button type="button" data-pt="pick" data-id="${esc(p.id)}" class="${p.id === cur.id ? "is-on" : ""}"><b>${p.icon ? esc(p.icon) + " " : ""}${esc(p.name)}</b><small>X ${p.X} • Y ${p.Y}</small></button></li>`).join("")
       || `<li class="sf-none">Точок ще немає.</li>`;
     redraw();
   };
@@ -230,7 +232,8 @@ export function mountPoints(slot) {
   });
   node.addEventListener("click", (e) => {
     const b = e.target.closest("[data-pt]"); if (!b) return;
-    if (b.dataset.pt === "pick") { pick(b.dataset.id); map?.focus(b.dataset.id, 6, true); }
+    if (b.dataset.pt === "icon") { cur.icon = b.dataset.icon; sync(); }
+    else if (b.dataset.pt === "pick") { pick(b.dataset.id); map?.focus(b.dataset.id, 6, true); }
     else if (b.dataset.pt === "new") { cur = {}; sync(); inp("name").focus(); }
     else if (b.dataset.pt === "save") run(async () => { const r = await call("POST", "/board/point", { point: cur }); points = r.points; cur = { ...r.point }; }, "Точку збережено");
     else if (b.dataset.pt === "del" && cur.id && confirm(`Видалити точку «${cur.name}»?`)) run(async () => { points = (await call("POST", "/board/point/delete", { id: cur.id })).points; cur = {}; }, "Точку видалено");
@@ -238,7 +241,7 @@ export function mountPoints(slot) {
   (async () => {
     try {
       // окремий екземпляр рушія (свій ?v): у «Війні сімей» той самий map.js уже налаштований на інші дані
-      [mod, points] = await Promise.all([import("/map/map.js?v=pt1"), call("GET", "/board/points").then((r) => r.points || [])]);
+      [mod, points] = await Promise.all([import("/map/map.js?v=pt2"), call("GET", "/board/points").then((r) => r.points || [])]);
       mod.configureMap({ getDb: () => ({ settings: { mapStyle: "dark", mapCalib: CALIB }, spots: spots() }), pref: (k, d) => d });
       map = mod.mountMap(node.querySelector(".pt-map"), { labels: true, editable: true, onPlace: (pct) => place(null, pct), onMove: place, onSelect: pick });
       sync();

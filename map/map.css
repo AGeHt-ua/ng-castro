@@ -58,3 +58,4 @@
 .map__spot.pt .map__dot{background:rgba(224,24,45,.25); border-color:#e0182d; box-shadow:0 0 0 6px rgba(224,24,45,.1)}
 /* центр кружечка — рівно на координаті: підпис висить під ним і не зсуває точку */
 .map__spot.pt .map__label{position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:3px}
+.map__dot.has-icon{display:grid; place-items:center; font-size:15px; line-height:1; background:rgba(8,8,11,.88)}

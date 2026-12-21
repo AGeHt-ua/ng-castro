@@ -20,6 +20,7 @@ export const BIRTHDAY_GIFT = 50_000;
 export const BOARD_POSTS_LIMIT = 30;
 // Точки сімʼї на карті (сторінка «Сімʼя»): ігрові координати X/Y у межах карти /map/.
 export const POINTS_LIMIT = 40;
+export const POINT_ICONS = ["🏠", "🏢", "📦", "💰", "🔫", "⚔️", "🚩", "🚗", "🚁", "⚓", "🎣", "🌿", "🏥", "🛠️", "⛽", "⭐"];
 const coord = (v, min, max) => { const n = v === "" || v == null ? NaN : Math.round(Number(v)); return n >= min && n <= max ? n : fail(400, "bad_coords"); };
 
 const leap = (y) => y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
@@ -92,7 +93,7 @@ export function createBoardApi(store, opts = {}) {
       const list = await store.getPoints();
       const i = idOk(x.id) ? list.findIndex((p) => p.id === x.id) : -1;
       if (i < 0 && list.length >= POINTS_LIMIT) fail(400, "points_limit");
-      const point = { id: i < 0 ? newId() : list[i].id, name: line(x.name, 40) || fail(400, "name_required"), note: line(x.note, 40), X: coord(x.X, -4000, 4000), Y: coord(x.Y, -4000, 8000) };
+      const point = { id: i < 0 ? newId() : list[i].id, name: line(x.name, 40) || fail(400, "name_required"), note: line(x.note, 40), icon: POINT_ICONS.includes(x.icon) ? x.icon : "", X: coord(x.X, -4000, 4000), Y: coord(x.Y, -4000, 8000) };
       if (i < 0) list.push(point); else list[i] = point;
       await store.setPoints(list);
       return { point, points: list };

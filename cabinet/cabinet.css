@@ -1174,3 +1174,6 @@ html.sf-locked{ overflow:hidden; }
 .pt-list button.is-on{ border-color:rgba(224,24,45,.6); background:rgba(224,24,45,.1); }
 .pt-list small{ flex:none; color:var(--c-dim); white-space:nowrap; }
 @media (max-width:900px){ .pt-grid{ grid-template-columns:minmax(0, 1fr); } .pt-map{ height:320px; } }
+.pt-icons{ display:flex; flex-wrap:wrap; gap:6px; }
+.pt-icons button{ width:34px; height:34px; display:grid; place-items:center; font-size:16px; line-height:1; background:rgba(255,255,255,.04); border:1px solid transparent; color:var(--c-dim); cursor:pointer; }
+.pt-icons button.is-on{ border-color:rgba(224,24,45,.7); background:rgba(224,24,45,.14); }

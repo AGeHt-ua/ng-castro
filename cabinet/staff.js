@@ -79,7 +79,7 @@ function draw() {
       <span class="sf-upd">Оновлено ${new Date(D.server_time).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })} <button class="sf-link" data-sact="reload">↻</button></span></div>
     ${tab === "overview" ? overview() : tab === "staff" ? staff() : tab === "activity" ? activity() : tab === "manage" ? manageTab() : logTab()}`;
   drawDrawer();
-  if (tab === "manage") import("./board.js?v=20261222b").then((m) => m.mountPoints(document.getElementById("sfPoints")));   // точки на карті
+  if (tab === "manage") import("./board.js?v=20261222c").then((m) => m.mountPoints(document.getElementById("sfPoints")));   // точки на карті
 }
 
 // Картка учасника — поверх усієї сторінки (у body, щоб її не перекривала шапка сайту).

@@ -95,7 +95,7 @@
       gta?.redraw({ selected: id });
     };
     fetch("https://auth.family-castro.com/board/points").then((r) => r.json()).then((d) => {
-      for (const p of d.points || []) DB.spots.push({ ...p, id: "p" + p.id, water: "pt", r: 4,
+      for (const p of d.points || []) DB.spots.push({ ...p, id: "p" + p.id, water: "pt", r: p.icon ? 7 : 4,
         x: CALIB.ax + ((p.X - CALIB.aX) * (CALIB.bx - CALIB.ax)) / (CALIB.bX - CALIB.aX), y: CALIB.ay + ((p.Y - CALIB.aY) * (CALIB.by - CALIB.ay)) / (CALIB.bY - CALIB.aY) });
       gta?.redraw();
     }).catch(() => {});
@@ -108,7 +108,7 @@
     };
     const ensureMap = async () => {
       if (gta) return gta;
-      const mod = await import("/map/map.js?v=1");
+      const mod = await import("/map/map.js?v=3");
       mod.configureMap({ getDb: () => DB, pref: (k, d) => d });
       gta = mod.mountMap(gtaEl, { selected: "hq", labels: true, onSelect: (id) => { pick(id); setZoom(true); } });
       return gta;
