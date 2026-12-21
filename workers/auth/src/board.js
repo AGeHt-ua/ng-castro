@@ -2,6 +2,8 @@
 //   GET  /board/state   → { ok, me, tags, gift, posts, birthdays }
 //   POST /board/post    { post: { id?, title, text, tag, pinned } }   — керівництво; нове оголошення бот дублює в Discord → { discord: true|false }
 //   POST /board/delete  { id }                                         — керівництво
+//   GET  /board/points  → { ok, points }                               — відкрито всім: точки на карті сторінки «Сімʼя»
+//   POST /board/point   { point: { id?, name, note, X, Y } }, POST /board/point/delete { id }   — керівництво
 // Правила — у спільному ядрі cabinet/board-core.js. Оголошення лежать у D1 (bd_posts), таблиці створюються самі.
 // Подарунок: Cron воркера раз на день після 09:00 за Києвом питає бота, у кого сьогодні день народження,
 // і зараховує BIRTHDAY_GIFT на рахунок (ct_ledger, kind 'gift', ref birthday:<рік> — двічі за рік неможливо).
@@ -34,6 +36,16 @@ export function d1BoardStore(db) {
         .bind(id, JSON.stringify(d), pinned ? 1 : 0, ts).run();
     },
     async delPost(id) { await ensure(db); await db.prepare("DELETE FROM bd_posts WHERE id = ?").bind(id).run(); },
+    // shortcut: увесь список одним записом, останній запис перемагає; окрема таблиця — якщо точки правитимуть кілька людей одночасно
+    async getPoints() {
+      await ensure(db);
+      const list = parse((await db.prepare("SELECT value FROM bd_meta WHERE key = 'map_points'").first())?.value, []);
+      return Array.isArray(list) ? list : [];
+    },
+    async setPoints(list) {
+      await ensure(db);
+      await db.prepare("INSERT INTO bd_meta (key, value) VALUES ('map_points', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(list)).run();
+    },
   };
 }
 
@@ -59,6 +71,9 @@ export async function birthdayTick(env, callCabinet, now = Date.now()) {
 let cached = null;
 /** handleBoard(request, env, url, { getSession, callCabinet, json }) */
 export async function handleBoard(request, env, url, h) {
+  if (request.method === "GET" && url.pathname === "/board/points") {   // публічно: карту бачать і гості сайту
+    return h.json(request, env, { ok: true, points: env.GAME_DB ? await d1BoardStore(env.GAME_DB).getPoints() : [] });
+  }
   const session = await h.getSession(request, env);
   if (!session) return h.json(request, env, { ok: false, error: "unauthorized" }, 401);
   if (!env.GAME_DB) return h.json(request, env, { ok: false, error: "not_configured" }, 503);

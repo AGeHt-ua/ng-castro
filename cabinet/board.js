@@ -1,6 +1,6 @@
 // Дошка сімʼї на головній кабінету («Огляд»): оголошення й новини від керівництва + дні народження.
 // API auth.family-castro.com/board/*; у демо на localhost (?demo=1) — те саме ядро (board-core.js) з localStorage.
-import { createBoardApi, BOARD_TAGS } from "./board-core.js?v=20261221";
+import { createBoardApi, BOARD_TAGS } from "./board-core.js?v=20261222";
 
 const API = "https://auth.family-castro.com";
 const root = document.getElementById("cbBoard");
@@ -25,7 +25,7 @@ const when = (ms) => {
   return new Date(ms).toLocaleDateString("uk-UA", { day: "numeric", month: "long" });
 };
 const ERR = {
-  forbidden: "Це може тільки керівництво", title_required: "Вкажи заголовок", no_access: "Доступ лише для членів сімʼї",
+  forbidden: "Це може тільки керівництво", name_required: "Вкажи назву точки", bad_coords: "Постав точку на карті або впиши X і Y", points_limit: "Забагато точок — видали зайві", title_required: "Вкажи заголовок", no_access: "Доступ лише для членів сімʼї",
   unauthorized: "Сесія закінчилась — увійди знову", bot_unreachable: "Бот сімʼї не відповідає — спробуй ще раз", network: "Немає звʼязку з сервером",
 };
 const errText = (c) => ERR[c] || "Помилка: " + c;
@@ -51,6 +51,8 @@ if (isDemo) {
     async getPost(id) { return s.posts[id] ? cl(s.posts[id]) : null; },
     async putPost(p) { s.posts[p.id] = cl(p); save(); },
     async delPost(id) { delete s.posts[id]; save(); },
+    async getPoints() { return cl(s.points || []); },
+    async setPoints(list) { s.points = cl(list); save(); },
   };
   const now = new Date();
   const ddmm = (plus) => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + plus); return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`; };
@@ -166,6 +168,83 @@ root.addEventListener("click", (e) => {
   else if (b.dataset.bd === "more" && p) { open.has(p.id) ? open.delete(p.id) : open.add(p.id); draw(); }
   else if (b.dataset.bd === "del" && p && confirm(`Видалити «${p.title}» з дошки?`)) act(() => call("POST", "/board/delete", { id: p.id }), "Видалено");
 });
+
+// ---------- точки на карті сімʼї (Керівництво → Керування; staff.js кличе mountPoints після кожного свого рендеру) ----------
+const CALIB = { ax: 13.45, ay: 3.44, aX: -4000, aY: 8000, bx: 78.2, by: 99.53, bX: 4000, bY: -4000 };   // як у info/family.js
+// свої перерахунки, а не toWorld/fromWorld рушія: ті читають getDb(), а наш getDb сам будує точки
+const lin = (v, a0, a1, b0, b1) => b0 + ((v - a0) * (b1 - b0)) / (a1 - a0);
+const toPct = (p) => ({ x: lin(p.X, CALIB.aX, CALIB.bX, CALIB.ax, CALIB.bx), y: lin(p.Y, CALIB.aY, CALIB.bY, CALIB.ay, CALIB.by) });
+const toXY = (p) => ({ X: Math.round(lin(p.x, CALIB.ax, CALIB.bx, CALIB.aX, CALIB.bX)), Y: Math.round(lin(p.y, CALIB.ay, CALIB.by, CALIB.aY, CALIB.bY)) });
+let PT = null;
+export function mountPoints(slot) {
+  if (!slot) return;
+  if (PT) { slot.replaceWith(PT.node); return; }     // та сама картка з картою — зум і чернетка не губляться
+  const node = document.createElement("article");
+  node.className = "cb-card pt-card";
+  node.innerHTML = `<header class="cb-card__head"><span class="cb-card__icon">📍</span><h2>Точки на карті</h2><span class="cb-card__tag" data-pt="count"></span></header>
+    <p class="sf-note sf-note--top">Точки бачать усі на карті сторінки «Сімʼя». Клацни по карті, щоб поставити точку, або перетягни наявну — і натисни «Зберегти».</p>
+    <div class="pt-grid"><div class="pt-map"></div>
+      <div class="pt-side">
+        <div class="pt-form">
+          <label>Назва<input class="sf-in" name="name" maxlength="40" placeholder="Напр.: Склад сімʼї"></label>
+          <label>Підпис <small>(необовʼязково)</small><input class="sf-in" name="note" maxlength="40" placeholder="Напр.: район або вулиця"></label>
+          <div class="pt-xy"><label>X<input class="sf-in" name="X" type="number" min="-4000" max="4000" step="1"></label><label>Y<input class="sf-in" name="Y" type="number" min="-4000" max="8000" step="1"></label></div>
+          <div class="ct-actions"><button type="button" class="ct-btn" data-pt="save">Зберегти</button><button type="button" class="ct-btn ct-btn--ghost" data-pt="new">＋ Нова</button><button type="button" class="ct-btn ct-btn--ghost" data-pt="del">Видалити</button></div>
+        </div>
+        <ul class="pt-list"></ul>
+      </div></div>`;
+  PT = { node };
+  slot.replaceWith(node);
+  let points = [], cur = {}, map = null, mod = null;
+  const inp = (n) => node.querySelector(`[name="${n}"]`);
+  const hasXY = (p) => Number.isFinite(p.X) && Number.isFinite(p.Y);
+  const spots = () => {
+    if (!mod) return [];
+    const list = points.map((p) => (p.id === cur.id && hasXY(cur) ? { ...p, ...cur } : p));
+    if (!cur.id && hasXY(cur)) list.push({ ...cur, id: "new", name: cur.name || "Нова точка" });
+    return list.map((p) => ({ id: p.id, name: p.name, water: "pt", r: 4, ...toPct(p) }));
+  };
+  const redraw = () => map?.redraw({ selected: cur.id || "new" });
+  const sync = () => {
+    for (const k of ["name", "note", "X", "Y"]) inp(k).value = cur[k] ?? "";
+    node.querySelector('[data-pt="del"]').hidden = !cur.id;
+    node.querySelector('[data-pt="count"]').textContent = `${points.length} з 40`;
+    node.querySelector(".pt-list").innerHTML = points.map((p) => `<li><button type="button" data-pt="pick" data-id="${esc(p.id)}" class="${p.id === cur.id ? "is-on" : ""}"><b>${esc(p.name)}</b><small>X ${p.X} • Y ${p.Y}</small></button></li>`).join("")
+      || `<li class="sf-none">Точок ще немає.</li>`;
+    redraw();
+  };
+  const pick = (id) => { const p = points.find((x) => x.id === id); if (p) { cur = { ...p }; sync(); } };
+  const place = (id, pct) => {
+    if (id && id !== "new" && id !== cur.id) cur = { ...points.find((x) => x.id === id) };
+    Object.assign(cur, toXY(pct)); sync();
+  };
+  const run = async (fn, okText) => {
+    if (busy) return; busy = true;
+    try { await fn(); toast(okText); } catch (e) { toast(errText(e.message), false); }
+    busy = false; sync();
+  };
+  node.addEventListener("input", (e) => {
+    const k = e.target.name; if (!k) return;
+    cur[k] = k === "X" || k === "Y" ? (e.target.value === "" ? undefined : Number(e.target.value)) : e.target.value;
+    redraw();
+  });
+  node.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pt]"); if (!b) return;
+    if (b.dataset.pt === "pick") { pick(b.dataset.id); map?.focus(b.dataset.id, 6, true); }
+    else if (b.dataset.pt === "new") { cur = {}; sync(); inp("name").focus(); }
+    else if (b.dataset.pt === "save") run(async () => { const r = await call("POST", "/board/point", { point: cur }); points = r.points; cur = { ...r.point }; }, "Точку збережено");
+    else if (b.dataset.pt === "del" && cur.id && confirm(`Видалити точку «${cur.name}»?`)) run(async () => { points = (await call("POST", "/board/point/delete", { id: cur.id })).points; cur = {}; }, "Точку видалено");
+  });
+  (async () => {
+    try {
+      // окремий екземпляр рушія (свій ?v): у «Війні сімей» той самий map.js уже налаштований на інші дані
+      [mod, points] = await Promise.all([import("/map/map.js?v=pt1"), call("GET", "/board/points").then((r) => r.points || [])]);
+      mod.configureMap({ getDb: () => ({ settings: { mapStyle: "dark", mapCalib: CALIB }, spots: spots() }), pref: (k, d) => d });
+      map = mod.mountMap(node.querySelector(".pt-map"), { labels: true, editable: true, onPlace: (pct) => place(null, pct), onMove: place, onSelect: pick });
+      sync();
+    } catch (e) { node.querySelector(".pt-map").innerHTML = `<div class="ct-empty">${esc(errText(e.message))}</div>`; }
+  })();
+}
 
 // Стан тягнемо, щойно кабінет відкрив доступ; далі — раз на 5 хв, поки відкрито «Огляд».
 let started = false;

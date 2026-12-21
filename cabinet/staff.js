@@ -79,6 +79,7 @@ function draw() {
       <span class="sf-upd">Оновлено ${new Date(D.server_time).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })} <button class="sf-link" data-sact="reload">↻</button></span></div>
     ${tab === "overview" ? overview() : tab === "staff" ? staff() : tab === "activity" ? activity() : tab === "manage" ? manageTab() : logTab()}`;
   drawDrawer();
+  if (tab === "manage") import("./board.js?v=20261222b").then((m) => m.mountPoints(document.getElementById("sfPoints")));   // точки на карті
 }
 
 // Картка учасника — поверх усієї сторінки (у body, щоб її не перекривала шапка сайту).
@@ -325,6 +326,7 @@ function manageTab() {
         <p class="sf-note">Звання, відділ і баланс змінюються в картці учасника — натисни «Керувати» в списку нижче. Усе записується в «Журнал».</p>
       </article>
     </div>
+    <div id="sfPoints"></div>
     <div class="sf-bar sf-bar--m"><input class="sf-in" type="search" placeholder="Знайти учасника: імʼя, нік, статик" value="${esc(mq)}" data-smq><span class="sf-count">${list.length} з ${D.members.length}</span></div>
     <div class="sf-table"><table><thead><tr><th><span>Учасник</span></th><th><span>Звання</span></th><th><span>Відділ</span></th><th class="sf-num"><span>Баланс</span></th><th class="sf-num"><span>Зароблено</span></th><th class="sf-num"><span>Запросив</span></th><th></th></tr></thead><tbody>
       ${list.map((m) => `<tr data-sopen="${m.id}" tabindex="0">

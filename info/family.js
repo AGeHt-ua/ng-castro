@@ -80,19 +80,37 @@
     };
     const DB = { settings: { mapStyle: "dark", mapCalib: CALIB }, spots: [{ id: "hq", name: "Family Castro", water: "hq", r: 4, x: hqPct.x, y: hqPct.y }] };
     const NEAR = 5, FAR = 12;
-    let gta = null, zoomed = false, mapFocus = null;
+    let gta = null, zoomed = false, mapFocus = null, cur = "hq";
+    // Точки сімʼї з кабінету (Керівництво → Керування). Клік по точці — підлітаємо до неї, внизу її назва й координати.
+    const addr = map.querySelector(".fm-map__addr"), xy = map.querySelector(".fm-map__coords");
+    const hqFoot = [addr.innerHTML, xy.innerHTML];
+    const pick = (id) => {
+      const p = DB.spots.find((s) => s.id === id); if (!p) return;
+      cur = id;
+      if (id === "hq") { addr.innerHTML = hqFoot[0]; xy.innerHTML = hqFoot[1]; }
+      else {
+        addr.innerHTML = "<small></small><b></b>"; addr.firstChild.textContent = p.note || "Точка сімʼї"; addr.lastChild.textContent = p.name;
+        xy.innerHTML = "X <span></span> • Y <span></span>"; xy.children[0].textContent = p.X; xy.children[1].textContent = p.Y;
+      }
+      gta?.redraw({ selected: id });
+    };
+    fetch("https://auth.family-castro.com/board/points").then((r) => r.json()).then((d) => {
+      for (const p of d.points || []) DB.spots.push({ ...p, id: "p" + p.id, water: "pt", r: 4,
+        x: CALIB.ax + ((p.X - CALIB.aX) * (CALIB.bx - CALIB.ax)) / (CALIB.bX - CALIB.aX), y: CALIB.ay + ((p.Y - CALIB.aY) * (CALIB.by - CALIB.ay)) / (CALIB.bY - CALIB.aY) });
+      gta?.redraw();
+    }).catch(() => {});
 
     const setZoom = (on, animate = true) => {
       zoomed = on;
       zoomBtn.setAttribute("aria-pressed", String(on));
       zoomBtn.textContent = on ? "↺ Віддалити" : "🔍 Наблизити";
-      gta?.focus("hq", on ? FAR : NEAR, animate);
+      gta?.focus(cur, on ? FAR : NEAR, animate);
     };
     const ensureMap = async () => {
       if (gta) return gta;
       const mod = await import("/map/map.js?v=1");
       mod.configureMap({ getDb: () => DB, pref: (k, d) => d });
-      gta = mod.mountMap(gtaEl, { selected: "hq", labels: true });
+      gta = mod.mountMap(gtaEl, { selected: "hq", labels: true, onSelect: (id) => { pick(id); setZoom(true); } });
       return gta;
     };
     const openMap = async () => {
@@ -102,6 +120,7 @@
       closeBtn.focus();
       try {
         await ensureMap();
+        pick("hq");
         // спершу вся карта, потім «підлітаємо» до особняка
         gta.fit();
         requestAnimationFrame(() => setTimeout(() => setZoom(false, true), 250));

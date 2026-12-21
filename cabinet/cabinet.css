@@ -1161,3 +1161,16 @@ html.sf-locked{ overflow:hidden; }
 @media (max-width:900px){ .bd-grid{ grid-template-columns:1fr; } }
 @media (max-width:640px){ .bd-posts .cb-card__head{ flex-wrap:wrap; } .bd-add{ margin-left:0; width:100%; } }
 @media (prefers-reduced-motion:reduce){ .bd-today > i{ animation:none; } }
+
+/* Точки на карті (Керівництво → Керування) */
+.pt-card{ margin-bottom:16px; }
+.pt-grid{ display:grid; grid-template-columns:minmax(0, 1.6fr) minmax(0, 1fr); gap:14px; }
+.pt-map{ height:440px; border:1px solid var(--c-line-soft); }
+.pt-form{ display:grid; gap:10px; }
+.pt-form label{ display:grid; gap:4px; font-size:12px; color:var(--c-dim); }
+.pt-xy{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.pt-list{ list-style:none; margin:14px 0 0; padding:0; display:grid; gap:6px; max-height:190px; overflow:auto; }
+.pt-list button{ width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; background:rgba(255,255,255,.03); border:1px solid transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; overflow-wrap:anywhere; }
+.pt-list button.is-on{ border-color:rgba(224,24,45,.6); background:rgba(224,24,45,.1); }
+.pt-list small{ flex:none; color:var(--c-dim); white-space:nowrap; }
+@media (max-width:900px){ .pt-grid{ grid-template-columns:minmax(0, 1fr); } .pt-map{ height:320px; } }

@@ -124,4 +124,13 @@ test("дошка: пише лише керівництво, закріплене
   assert.equal(data.posts[1].text, "a\n\nb");
   assert.equal(data.birthdays[0].inDays, 1);
   assert.equal((await api("POST", "/board/delete", { id: data.posts[0].id }, member)).status, 403);
+  // точки карти: тільки керівництво, координати в межах карти, правка не плодить дублікати
+  assert.equal((await api("POST", "/board/point", { point: { name: "Склад", X: 10, Y: 20 } }, member)).status, 403);
+  assert.equal((await api("POST", "/board/point", { point: { name: "Склад", X: 99999, Y: 20 } }, lead)).data.error, "bad_coords");
+  assert.equal((await api("POST", "/board/point", { point: { name: "Склад", X: "", Y: 20 } }, lead)).data.error, "bad_coords");
+  const made = (await api("POST", "/board/point", { point: { name: "Склад", X: 10.4, Y: -20 } }, lead)).data.point;
+  assert.deepEqual([made.X, made.Y], [10, -20]);
+  await api("POST", "/board/point", { point: { id: made.id, name: "Склад 2", X: 0, Y: 0 } }, lead);
+  assert.deepEqual((await api("GET", "/board/points", null, member)).data.points.map((p) => p.name), ["Склад 2"]);
+  assert.equal((await api("POST", "/board/point/delete", { id: made.id }, lead)).data.points.length, 0);
 });
