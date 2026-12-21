@@ -17,9 +17,11 @@ function d1() {
     bind: (...a) => stmt(sql, a),
     async first() { return db.prepare(sql).get(...args) ?? null; },
     async all() { return { results: db.prepare(sql).all(...args) }; },
-    async run() { return { meta: { changes: Number(db.prepare(sql).run(...args).changes) } }; },
+    runSync: () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+    async run() { return this.runSync(); },
   });
-  return { prepare: (sql) => stmt(sql), async batch(list) { const out = []; for (const s of list) out.push(await s.run()); return out; } };
+  // batch у справжньому D1 — одна транзакція: чужі запити між її кроками не вклинюються, тож і тут виконуємо без пауз
+  return { prepare: (sql) => stmt(sql), async batch(list) { return list.map((s) => s.runSync()); } };
 }
 const lead = { id: "100001", name: "Lead", lead: true };
 const lead2 = { id: "100002", name: "Lead Two", lead: true };
@@ -150,4 +152,176 @@ test("дошка: пише лише керівництво, закріплене
   await api("POST", "/board/point", { point: { id: made.id, name: "Склад 2", X: 0, Y: 0 } }, lead);
   assert.deepEqual((await api("GET", "/board/points", null, member)).data.points.map((p) => p.name), ["Склад 2"]);
   assert.equal((await api("POST", "/board/point/delete", { id: made.id }, lead)).data.points.length, 0);
+});
+
+// ---- рулетка ----
+import { payout, cleanBet, colorOf, createRouletteApi, ROULETTE_MAX_BET } from "../cabinet/roulette-core.js";
+import { d1RouletteStore } from "../workers/auth/src/roulette.js";
+
+test("рулетка: виплати — колір і парність ×2, число ×36, на зеро колір і парність повертають половину", () => {
+  const bet = (type, value) => ({ type, value, amount: 100 });
+  assert.deepEqual([colorOf(0), colorOf(1), colorOf(2), colorOf(19), colorOf(20)], ["green", "red", "black", "red", "black"]);
+  assert.equal(Array.from({ length: 37 }, (_, n) => colorOf(n)).filter((c) => c === "red").length, 18);
+  assert.equal(payout(bet("color", "red"), 1), 200);
+  assert.equal(payout(bet("color", "red"), 2), 0);
+  assert.equal(payout(bet("color", "black"), 2), 200);
+  assert.equal(payout(bet("parity", "even"), 2), 200);
+  assert.equal(payout(bet("parity", "odd"), 2), 0);
+  assert.equal(payout(bet("number", 17), 17), 3600);
+  assert.equal(payout(bet("number", 17), 18), 0);
+  assert.equal(payout(bet("number", 0), 0), 3600);
+  for (const b of [bet("color", "red"), bet("color", "black"), bet("parity", "even"), bet("parity", "odd")]) assert.equal(payout(b, 0), 50);
+  assert.equal(payout({ type: "color", value: "red", amount: 1 }, 0), 0);        // пів долара не повертається
+  assert.equal(payout({ type: "number", value: 5, amount: 100 }, 0), 0);
+  // на всіх 37 числах: прості ставки виграють 18 разів, число — один
+  const wins = (b) => Array.from({ length: 37 }, (_, n) => payout(b, n)).filter((x) => x > b.amount).length;
+  assert.deepEqual([wins(bet("color", "black")), wins(bet("parity", "odd")), wins(bet("number", 5))], [18, 18, 1]);
+});
+
+test("рулетка: ставка — лише ціле число від 1 до межі, відомий тип", () => {
+  for (const amount of [0, -5, 1.5, "100", NaN, Infinity, ROULETTE_MAX_BET + 1, null]) assert.throws(() => cleanBet({ type: "color", value: "red", amount }), /bad_amount/);
+  for (const [type, value] of [["color", "green"], ["parity", "x"], ["number", 37], ["number", -1], ["number", 1.5], ["number", "7"], ["dozen", 1]]) assert.throws(() => cleanBet({ type, value, amount: 10 }), /bad_bet/);
+  assert.deepEqual(cleanBet({ type: "number", value: 0, amount: ROULETTE_MAX_BET, extra: 1 }), { type: "number", value: 0, amount: ROULETTE_MAX_BET });
+});
+
+test("рулетка: рахунок змінює лише сервер, у мінус не піти, паралельні спіни не подвоюють", async () => {
+  const db = d1();
+  const store = d1RouletteStore(db);
+  let next = 2;                                                           // чорне, парне
+  const api = createRouletteApi(store, { spin: () => next });
+  const spin = (b) => api("POST", "/contracts/roulette/spin", b, member);
+  assert.equal((await spin({ type: "color", value: "red", amount: 10 })).data.error, "insufficient");   // порожній рахунок
+  await d1ContractsStore(db).credit([{ userId: member.id, userName: "Member", amount: 1000, kind: "manual", ref: "r1", note: "тест" }]);
+  const lost = (await spin({ type: "color", value: "red", amount: 300 })).data;
+  assert.deepEqual([lost.number, lost.win, lost.delta, lost.balance], [2, 0, -300, 700]);
+  const won = (await spin({ type: "parity", value: "even", amount: 200 })).data;
+  assert.deepEqual([won.win, won.delta, won.balance], [400, 200, 900]);
+  next = 7;
+  assert.equal((await spin({ type: "number", value: 7, amount: 10 })).data.balance, 900 + 350);
+  assert.equal((await spin({ type: "color", value: "red", amount: 1251 })).data.error, "insufficient");
+  assert.equal((await spin({ type: "color", value: "red", amount: 12.5 })).status, 400);
+  // два спіни на весь рахунок одночасно (зеро — повертається половина): проходить один
+  next = 0;
+  const both = await Promise.all([spin({ type: "color", value: "red", amount: 1250 }), spin({ type: "color", value: "black", amount: 1250 })]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(await store.balance(member.id), 625);
+  // заробіток для ТОПу рулетка не чіпає; у русі по рахунку — по рядку на спін
+  const wallet = await d1ContractsStore(db).wallet(member.id);
+  assert.equal(wallet.earned, 0);
+  assert.equal(wallet.history.filter((h) => h.kind === "roulette").length, 4);
+});
+
+// ---- дуель «російська рулетка» ----
+import { rollShots, duelFee, duelPrize, createDuelApi, DUEL_MAX_BET, DUEL_MAX_PENDING, DUEL_TTL_MS, DUEL_TURN_MS } from "../cabinet/duel-core.js";
+import { d1DuelStore } from "../workers/auth/src/duel.js";
+
+test("дуель: барабан — клаци до першого пострілу; комісія 10 %", () => {
+  const seq = (...v) => { let i = 0; return () => v[i++]; };
+  assert.deepEqual(rollShots(1, seq(3, 0)), [false, false, false, true]);      // 1 патрон у каморі 3, барабан став на 0
+  assert.deepEqual(rollShots(1, seq(3, 3)), [true]);
+  assert.deepEqual(rollShots(2, seq(0, 0, 5)), [false, true]);                  // патрони в каморах 0 і 1, старт із 5
+  for (let b = 1; b <= 6; b++) for (let i = 0; i < 200; i++) {
+    const r = rollShots(b);
+    assert.ok(r.length >= 1 && r.length <= 7 - b && r.at(-1) === true && r.slice(0, -1).every((s) => s === false));
+  }
+  assert.deepEqual([duelFee(1000), duelPrize(1000), duelFee(15), duelPrize(15), duelPrize(1)], [100, 1900, 1, 29, 2]);
+});
+
+test("дуель: ставки блокуються, переможець отримує банк мінус комісію, повернення й виграш — один раз", async () => {
+  const db = d1();
+  const store = d1DuelStore(db);
+  const a = { id: "300001", name: "Ann" }, b = { id: "300002", name: "Bob" }, c = { id: "300003", name: "Cat" };
+  let clock = 1_000_000, script = [];
+  const api = createDuelApi(store, { listMembers: async () => [a, b, c], now: () => clock++, rand: () => script.shift() ?? 0 });
+  const bal = (u) => store.balance(u.id);
+  const credit = (u, amount, ref) => d1ContractsStore(db).credit([{ userId: u.id, userName: u.name, amount, kind: "manual", ref, note: "тест" }]);
+  const challenge = (u, o, amount, bullets = 1) => api("POST", "/contracts/duel/challenge", { opponentId: o.id, amount, bullets }, u);
+  await credit(a, 1000, "d1"); await credit(b, 500, "d2");
+  // перевірки виклику
+  assert.equal((await challenge(a, a, 100)).data.error, "self_duel");
+  assert.equal((await challenge(a, { id: "999999" }, 100)).data.error, "no_opponent");
+  for (const amount of [0, -1, 1.5, "100", DUEL_MAX_BET + 1]) assert.equal((await challenge(a, b, amount)).data.error, "bad_amount");
+  for (const bullets of [0, 7, 1.5, "2"]) assert.equal((await challenge(a, b, 100, bullets)).data.error, "bad_bullets");
+  assert.equal((await challenge(a, b, 1001)).data.error, "insufficient");
+  // виклик: ставку списано одразу
+  const st = (await challenge(a, b, 400)).data;
+  const id = st.duels[0].id;
+  assert.deepEqual([st.balance, st.duels[0].status, await bal(a)], [600, "pending", 600]);
+  // чужий не може ні прийняти, ні скасувати; той, хто викликав, — не може прийняти сам
+  assert.equal((await api("POST", "/contracts/duel/accept", { id }, c)).status, 404);
+  assert.equal((await api("POST", "/contracts/duel/decline", { id }, c)).status, 404);
+  assert.equal((await api("POST", "/contracts/duel/accept", { id }, a)).status, 403);
+  // прийняли двічі одночасно: ставку суперника списано один раз, дуель чекає, поки обоє сядуть за стіл
+  const both = await Promise.all([api("POST", "/contracts/duel/accept", { id }, b), api("POST", "/contracts/duel/accept", { id }, b)]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  const live = async (u) => (await api("POST", "/contracts/duel/live", { id }, u)).data.duel;
+  const act = (u, name, pick) => api("POST", "/contracts/duel/act", { id, act: name, pick }, u);
+  assert.deepEqual([await bal(a), await bal(b), (await live(a)).live.phase], [600, 100, "wait"]);
+  assert.equal((await api("POST", "/contracts/duel/decline", { id }, a)).status, 409);      // прийняту дуель не скасувати
+  assert.equal((await api("POST", "/contracts/duel/live", { id }, c)).status, 404);
+  assert.equal((await live(b)).live.phase, "draw");                                         // обоє за столом — сірники
+  // сірники: хто схопив першим — тягне; коротка → він перший
+  assert.equal((await act(a, "pull")).data.error, "not_your_turn");
+  assert.equal((await act(a, "draw", 5)).data.error, "bad_request");
+  script = [1];
+  const drawn = (await act(a, "draw", 0)).data.duel.live;
+  assert.deepEqual([drawn.phase, drawn.first, drawn.turn, drawn.match], ["spin", 0, 0, { by: 0, pick: 0, short: true }]);
+  // барабан крутить лише перший; де патрон — у відповідях немає
+  assert.equal((await act(b, "spin")).data.error, "not_your_turn");
+  script = [2, 1];                                                                          // патрон у каморі 2, барабан став на 1 → клац, постріл
+  const spun = await act(a, "spin");
+  assert.equal(spun.data.duel.live.phase, "shoot");
+  assert.ok(!JSON.stringify(spun.data).includes("seq") && !JSON.stringify((await api("GET", "/contracts/duel/state", null, b)).data).includes("seq"));
+  // двоє натискань одночасно — рахується одне; далі хід суперника
+  const pulls = await Promise.all([act(a, "pull"), act(a, "pull")]);
+  assert.deepEqual(pulls.map((r) => r.status).sort(), [200, 409]);
+  assert.deepEqual([(await live(a)).live.shots, (await live(a)).live.turn], [[false], 1]);
+  assert.equal((await act(a, "pull")).data.error, "not_your_turn");
+  // суперник тягне час — через 30 с сервер тисне за нього: постріл, він програв
+  clock += DUEL_TURN_MS + 1;
+  const done = await live(a);
+  assert.deepEqual([done.status, done.winnerId, done.first, done.shots, done.fee, done.prize, done.secret], ["done", a.id, 0, [false, true], 40, 760, undefined]);
+  assert.deepEqual([await bal(a), await bal(b)], [600 + 760, 100]);
+  assert.equal((await act(b, "pull")).status, 409);
+  assert.equal((await live(b)).status, "done");
+  assert.deepEqual([await bal(a), await bal(b)], [1360, 100]);
+  // прийняли, але за стіл за добу не зібрались — ставки повертаються обом
+  const id3 = (await challenge(b, a, 50)).data.duels.find((d) => d.status === "pending").id;
+  assert.equal((await api("POST", "/contracts/duel/accept", { id: id3 }, a)).status, 200);
+  assert.deepEqual([await bal(a), await bal(b)], [1310, 50]);
+  clock += DUEL_TTL_MS + 1;
+  await api("GET", "/contracts/duel/state", null, a); await api("GET", "/contracts/duel/state", null, b);
+  assert.deepEqual([await bal(a), await bal(b), (await store.get(id3)).status], [1360, 100, "expired"]);
+  // суперникові не вистачає грошей — дуель лишається відкритою, ніхто нічого не втрачає
+  const id2 = (await challenge(a, c, 300, 6)).data.duels.find((d) => d.status === "pending").id;
+  assert.equal((await api("POST", "/contracts/duel/accept", { id: id2 }, c)).data.error, "insufficient");
+  assert.deepEqual([await bal(a), await bal(c), (await store.get(id2)).status], [1060, 0, "pending"]);
+  // відмова й скасування повертають ставку рівно один раз
+  const [x, y] = await Promise.all([api("POST", "/contracts/duel/decline", { id: id2 }, c), api("POST", "/contracts/duel/decline", { id: id2 }, a)]);
+  assert.deepEqual([x.status, y.status].sort(), [200, 409]);
+  assert.deepEqual([await bal(a), (await store.get(id2)).status], [1360, "declined"]);
+  // не більше DUEL_MAX_PENDING відкритих викликів; прострочені закриваються самі з поверненням
+  for (let i = 0; i < DUEL_MAX_PENDING; i++) assert.equal((await challenge(a, b, 10)).status, 200);
+  assert.equal((await challenge(a, b, 10)).data.error, "too_many");
+  assert.equal(await bal(a), 1360 - 10 * DUEL_MAX_PENDING);
+  clock += DUEL_TTL_MS + 1;
+  const late = (await api("GET", "/contracts/duel/state", null, b)).data;
+  assert.equal(late.duels.filter((d) => d.status === "pending").length, 0);
+  assert.equal(await bal(a), 1360);
+  // відкритий виклик («пошук суперника»): бачать усі, приймає перший — і лише його ставку списано
+  await credit(c, 100, "d3");
+  const open = (await api("POST", "/contracts/duel/challenge", { opponentId: "*", amount: 100, bullets: 1 }, a)).data.duels.find((d) => d.status === "pending");
+  assert.deepEqual([open.opponentId, (await api("GET", "/contracts/duel/state", null, c)).data.duels.some((d) => d.id === open.id)], ["", true]);
+  assert.equal((await api("POST", "/contracts/duel/accept", { id: open.id }, a)).status, 403);
+  assert.equal((await api("POST", "/contracts/duel/decline", { id: open.id }, b)).status, 404);
+  const race = await Promise.all([api("POST", "/contracts/duel/accept", { id: open.id }, b), api("POST", "/contracts/duel/accept", { id: open.id }, c)]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  const taken = await store.get(open.id), winner = race[0].status === 200 ? b : c, other = winner === b ? c : b;
+  assert.deepEqual([taken.status, taken.opponentId, await bal(winner), await bal(other)], ["live", winner.id, 0, 100]);
+  assert.equal((await api("POST", "/contracts/duel/live", { id: open.id }, other)).status, 404);
+  clock += DUEL_TTL_MS + 1;                                                                 // за стіл не сіли — ставки назад
+  await api("GET", "/contracts/duel/state", null, a);
+  assert.deepEqual([await bal(a), await bal(b), await bal(c)], [1360, 100, 100]);
+  // загалом гроші не зʼявились нізвідки: було 1600, зникла лише комісія 40
+  assert.equal((await bal(a)) + (await bal(b)) + (await bal(c)), 1600 - 40);
 });

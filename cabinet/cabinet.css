@@ -1196,3 +1196,136 @@ html.sf-locked{ overflow:hidden; }
 .pt-pop b{ font-size:14px; }
 .pt-pop p{ margin:0; font-size:13px; line-height:1.4; color:rgba(255,255,255,.82); }
 .pt-pop small{ font-size:11px; color:var(--c-dim); }
+
+/* ---------- Рулетка (вкладка «Ігри») ---------- */
+.cb-play--roulette{ width:100%; margin-top:18px; min-height:220px; font:inherit; text-align:left; cursor:pointer;
+  background:radial-gradient(ellipse 60% 90% at 85% 50%, rgba(242,193,78,.22), transparent 70%), linear-gradient(120deg, #0d0d11, #0c130e); }
+.cb-play--roulette:hover{ border-color:rgba(242,193,78,.7); }
+.cb-play--roulette .cb-play__tag{ background:var(--cb-gold); color:#0b0b0d; }
+.cb-play--roulette .cb-play__title{ font-size:clamp(40px, 6vw, 68px); }
+.cb-play--roulette .cb-play__title b{ -webkit-text-stroke-color:var(--cb-gold); }
+.cb-play__wheel{ position:relative; z-index:1; flex:none; width:min(170px, 26vw); aspect-ratio:1; border-radius:50%; border:6px solid #2a2118; outline:2px solid var(--cb-gold);
+  background:radial-gradient(circle, #0b0b0d 0 34%, transparent 35%), repeating-conic-gradient(#c8102e 0 9.73deg, #17171b 0 19.46deg); box-shadow:0 0 40px rgba(242,193,78,.25); }
+.cb-play--roulette:hover .cb-play__wheel{ animation:rlIdle 6s linear infinite; }
+@keyframes rlIdle{ to{ transform:rotate(360deg); } }
+
+.rl{ --cb-gold:#f2c14e; --cb-line:rgba(255,255,255,.1); width:min(760px, calc(100vw - 24px)); max-height:calc(100dvh - 24px); padding:0; overflow:auto; background:#101013; color:#fff; border:1px solid var(--cb-line); }
+.rl::backdrop{ background:rgba(0,0,0,.7); backdrop-filter:blur(3px); }
+.rl__box{ display:grid; gap:18px; padding:24px; }
+.rl__head{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.rl__head h3{ margin:0; font:400 32px/1 var(--c-display); letter-spacing:.04em; text-transform:uppercase; }
+.rl__close{ width:38px; height:38px; background:transparent; border:1px solid var(--cb-line); color:var(--c-muted); font-size:16px; cursor:pointer; }
+.rl__close:hover{ color:#fff; border-color:rgba(224,24,45,.6); }
+.rl__top{ display:grid; grid-template-columns:auto 1fr; gap:24px; align-items:center; }
+.rl__stage{ position:relative; width:264px; aspect-ratio:1; }
+.rl__wheel{ position:absolute; inset:0; border-radius:50%; border:6px solid #2a2118; outline:2px solid var(--cb-gold); transition:transform 4s cubic-bezier(.12,.72,.1,1); }
+.rl__wheel i{ position:absolute; left:50%; top:50%; width:20px; margin:-7px 0 0 -10px; font:700 10px/14px ui-monospace, Consolas, monospace; text-align:center; color:#fff; transform:rotate(var(--a)) translateY(-112px); }
+.rl__pin{ position:absolute; left:50%; top:-8px; margin-left:-9px; border:9px solid transparent; border-top:16px solid var(--cb-gold); filter:drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+.rl__hub{ position:absolute; inset:27%; display:grid; place-items:center; border-radius:50%; background:#0b0b0d; border:2px solid var(--cb-gold); font:400 56px/1 var(--c-display); }
+.rl__hub[data-color="red"]{ background:#c8102e; } .rl__hub[data-color="green"]{ background:#1f8a4c; }
+.rl__side{ display:grid; gap:12px; min-width:0; }
+.rl__msg{ margin:0; min-height:3em; padding:10px 12px; border-left:3px solid var(--cb-line); color:var(--c-muted); line-height:1.5; }
+.rl__msg[data-tone="good"]{ border-color:#22c55e; color:#c9f7d8; }
+.rl__msg[data-tone="bad"]{ border-color:var(--c-red); color:#ffd5da; }
+.rl__last{ display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; min-height:28px; }
+.rl__last li{ min-width:28px; padding:6px 4px; text-align:center; font:700 12px/1 ui-monospace, Consolas, monospace; background:#17171b; border:1px solid var(--cb-line); }
+.rl__last li[data-color="red"]{ background:#c8102e; } .rl__last li[data-color="green"]{ background:#1f8a4c; }
+.rl__form{ display:grid; gap:14px; }
+.rl__bets{ display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; margin:0; padding:0; border:0; min-width:0; }
+.rl__bets legend, .rl__field{ font-size:12px; color:var(--c-dim); }
+.rl__bets legend{ padding:0; margin-bottom:8px; }
+.rl__bet{ position:relative; cursor:pointer; }
+.rl__bet input{ position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+.rl__bet span{ display:grid; gap:6px; justify-items:center; padding:14px 6px; background:rgba(255,255,255,.04); border:1px solid var(--cb-line); font:800 12px/1 var(--c-body); letter-spacing:.08em; text-transform:uppercase; color:#fff; }
+.rl__bet em{ font-style:normal; color:var(--cb-gold); }
+.rl__bet--red span{ background:rgba(200,16,46,.35); } .rl__bet--black span{ background:#17171b; }
+.rl__bet input:checked + span{ border-color:var(--cb-gold); box-shadow:inset 0 0 0 1px var(--cb-gold); }
+.rl__bet input:focus-visible + span{ outline:2px solid #fff; outline-offset:2px; }
+.rl__row{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; }
+.rl__field{ display:flex; flex-direction:column; gap:6px; }
+.rl__field[hidden]{ display:none; }
+.rl__field input{ width:130px; padding:10px 12px; background:rgba(0,0,0,.35); border:1px solid var(--cb-line); color:#fff; font:inherit; outline:none; }
+.rl__field input:focus{ border-color:var(--cb-gold); }
+.rl__chips{ display:flex; gap:6px; }
+.rl__chips button{ padding:11px 10px; background:transparent; border:1px solid var(--cb-line); color:var(--c-muted); font:700 12px/1 var(--c-body); cursor:pointer; }
+.rl__chips button:hover{ color:#fff; border-color:var(--cb-gold); }
+.rl__go{ margin-left:auto; padding:13px 26px; }
+.rl__go:disabled{ opacity:.5; cursor:wait; }
+.rl__rules{ margin:0; font-size:12px; line-height:1.6; color:var(--c-dim); }
+@media (max-width:640px){
+  .rl__box{ padding:16px; }
+  .rl__top{ grid-template-columns:1fr; justify-items:center; }
+  .rl__side{ width:100%; }
+  .rl__bets{ grid-template-columns:repeat(2, 1fr); }
+  .rl__bet--num{ grid-column:1 / -1; }
+  .rl__go{ width:100%; }
+  .cb-play--roulette{ padding-bottom:28px; }
+  .cb-play__wheel{ width:110px; }
+}
+@media (prefers-reduced-motion:reduce){
+  .rl__wheel{ transition:none; }
+  .cb-play--roulette:hover .cb-play__wheel{ animation:none; }
+}
+
+/* ---------- Дуель «Російська рулетка» (вкладка «Ігри») ---------- */
+.cb-play--duel{ background:radial-gradient(ellipse 60% 90% at 85% 50%, rgba(224,24,45,.25), transparent 70%), linear-gradient(120deg, #0d0d11, #130a0c); }
+.cb-play--duel .cb-play__title b{ letter-spacing:.2em; }
+.cb-play--duel .cb-play__tag .cb-tabs__badge{ margin-left:6px; vertical-align:middle; }
+.cb-play__drum{ position:relative; z-index:1; flex:none; width:min(170px, 26vw); aspect-ratio:1; border-radius:50%; border:6px solid #3a3d46; outline:2px solid var(--cb-gold);
+  background:radial-gradient(circle at 50% 18%, var(--cb-gold) 0 9%, transparent 10%), radial-gradient(circle at 78% 34%, #050506 0 9%, transparent 10%), radial-gradient(circle at 78% 66%, #050506 0 9%, transparent 10%),
+    radial-gradient(circle at 50% 82%, #050506 0 9%, transparent 10%), radial-gradient(circle at 22% 66%, #050506 0 9%, transparent 10%), radial-gradient(circle at 22% 34%, #050506 0 9%, transparent 10%),
+    radial-gradient(circle, #050506 0 6%, #8d909b 7% 100%); box-shadow:0 0 40px rgba(224,24,45,.3); }
+.cb-play--duel:hover .cb-play__drum{ animation:rlIdle 3s linear infinite; }
+.dl__lobby{ display:grid; gap:16px; }
+.dl__lobby[hidden], .dl__stage[hidden]{ display:none; }
+.dl__top{ display:grid; grid-template-columns:minmax(220px, 1fr) 1.4fr; gap:14px; align-items:stretch; }
+.dl__who{ flex:1 1 200px; }
+.dl__who select{ padding:10px 12px; background:#0b0b0d; border:1px solid var(--cb-line); color:#fff; font:inherit; }
+.dl__bullets{ grid-template-columns:repeat(6, 1fr); }
+.dl__bullets .rl__bet span{ font-size:16px; }
+.dl h4{ margin:6px 0 8px; font:800 12px/1 var(--c-body); letter-spacing:.2em; text-transform:uppercase; color:var(--c-muted); }
+.dl__list{ display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.dl__list li{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; background:rgba(255,255,255,.04); border:1px solid var(--cb-line); line-height:1.5; }
+.dl__acts{ display:flex; gap:8px; }
+.dl__new{ padding:2px 6px; font:800 10px/1 var(--c-body); font-style:normal; letter-spacing:.12em; text-transform:uppercase; background:var(--cb-gold); color:#0b0b0d; }
+.dl__minus{ color:#ff8a96; }
+.dl__stage{ position:relative; display:grid; gap:12px; justify-items:center; }
+.dl__stage canvas{ display:block; width:100%; aspect-ratio:16 / 9; background:#07070a; border:1px solid var(--cb-line); }
+.dl__name{ position:absolute; top:12px; max-width:44%; padding:6px 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:800 12px/1 var(--c-body); letter-spacing:.08em; text-transform:uppercase; background:rgba(0,0,0,.6); border:1px solid var(--cb-line); }
+.dl__name--a{ left:12px; border-left:3px solid #c8102e; } .dl__name--b{ right:12px; border-right:3px solid #8d909b; }
+.dl__name.is-on{ border-color:var(--cb-gold); color:var(--cb-gold); }
+.dl__name.is-out{ opacity:.45; text-decoration:line-through; }
+.dl__cap{ margin:0; min-height:3em; text-align:center; font-size:16px; line-height:1.5; }
+@media (max-width:640px){
+  .dl__top{ grid-template-columns:1fr; }
+  .dl__bullets{ grid-template-columns:repeat(3, 1fr); }
+  .cb-play__drum{ width:110px; }
+  .dl__acts{ width:100%; } .dl__acts .ct-btn{ flex:1; }
+}
+@media (prefers-reduced-motion:reduce){ .cb-play--duel:hover .cb-play__drum{ animation:none; } }
+.dl__stage canvas{ cursor:crosshair; }
+.dl__stage::after{ content:""; position:absolute; inset:0 0 auto 0; aspect-ratio:16 / 9; pointer-events:none; background:radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.6)); }
+.dl__trigger{ padding:16px 30px; font-size:14px; box-shadow:0 0 0 0 rgba(224,24,45,.6); animation:dlPulse 1.2s ease-out infinite; }
+.dl__trigger[hidden]{ display:none; }
+@keyframes dlPulse{ to{ box-shadow:0 0 0 16px rgba(224,24,45,0); } }
+@media (prefers-reduced-motion:reduce){ .dl__trigger{ animation:none; } }
+/* дуель наживо: сірники, кнопки столу, страх у свій хід */
+.dl__stage canvas{ cursor:default; }
+.dl__stagebtns{ display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+.dl__stagebtns [hidden], .dl__matches[hidden]{ display:none; }
+.dl__matches{ position:absolute; z-index:2; inset:0 0 auto 0; aspect-ratio:16 / 9; display:flex; gap:56px; justify-content:center; align-items:center; background:rgba(5,5,8,.78); }
+.dl__match{ display:grid; justify-items:center; align-content:end; gap:0; width:74px; height:230px; padding:0; border:0; background:none; color:var(--cb-text, #e9e9ee); cursor:pointer; }
+.dl__match i{ display:block; width:9px; height:84px; border-radius:2px; background:linear-gradient(#b3202c 0 16px, #e2c48d 16px); box-shadow:0 0 0 1px rgba(0,0,0,.45); transition:height .7s cubic-bezier(.2,.8,.2,1); }
+.dl__match::after{ content:""; width:74px; height:34px; border:1px solid var(--cb-line); border-top:3px solid var(--cb-gold); background:#15151a; }   /* «кулак», що ховає довжину */
+.dl__match small{ order:3; min-height:1.4em; margin-top:8px; font:800 11px/1.3 var(--c-body); letter-spacing:.06em; text-transform:uppercase; }
+.dl__match:hover i, .dl__match:focus-visible i{ height:96px; }
+.dl__matches.is-open .dl__match{ cursor:default; pointer-events:none; }
+.dl__matches.is-open .dl__match[data-len="long"] i{ height:170px; }
+.dl__matches.is-open .dl__match[data-len="short"] i{ height:70px; }
+.dl__matches.is-open .dl__match[data-len="short"] small{ color:var(--cb-gold); }
+.dl__stage.is-fear canvas{ animation:dlShake .13s linear infinite; }
+.dl__stage.is-fear::after{ background:radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(120,0,12,.55)); animation:dlHeart .85s ease-in-out infinite; }
+.dl__stage.is-hit::after{ background:rgba(150,0,14,.72); transition:background .15s; }
+@keyframes dlShake{ 0%{ transform:translate(0,0) rotate(0); } 25%{ transform:translate(2px,-1px) rotate(.15deg); } 50%{ transform:translate(-2px,2px) rotate(-.2deg); } 75%{ transform:translate(1px,2px) rotate(.1deg); } 100%{ transform:translate(-1px,-1px) rotate(0); } }
+@keyframes dlHeart{ 0%, 100%{ opacity:.55; } 12%{ opacity:1; } 30%{ opacity:.7; } 42%{ opacity:1; } }
+@media (prefers-reduced-motion:reduce){ .dl__stage.is-fear canvas, .dl__stage.is-fear::after{ animation:none; } .dl__match i{ transition:none; } }

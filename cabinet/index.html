@@ -16,12 +16,20 @@
   <link rel="stylesheet" href="/auth.css?v=20261221s">
   <link rel="stylesheet" href="/profile.css?v=20261221s">
   <link rel="stylesheet" href="/castro.css?v=20261221u">
-  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261222f">
+  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261222j">
   <link rel="stylesheet" href="/map/map.css?v=20261222e">
   <link rel="stylesheet" href="/cabinet/ng.css?v=20261221s">
   <link rel="stylesheet" href="/page-transition.css?v=20261221s">
   <link rel="stylesheet" href="/cursor.css?v=20260926">
   <link rel="stylesheet" href="/screen-scale.css?v=20261221s">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
   <script src="/page-transition.js?v=20261221u"></script>
 </head>
 
@@ -109,7 +117,7 @@
       <a href="#ng" data-section="ng" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l9 9M4 4h4M4 4v4M20 4l-9 9M20 4h-4M20 4v4M7 14l3 3-3 3-3-3zM17 14l-3 3 3 3 3-3z"/></svg><span>Війна сімей</span></a>
       <a href="#shop" data-section="shop" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2.5l2.2 11h10.6L20.5 7H7M9.5 20a1 1 0 1 0 0-.01M17 20a1 1 0 1 0 0-.01"/></svg><span>Магазин</span><b class="cb-tabs__badge" id="cbShopBadge" title="Замовлення на видачу" hidden></b></a>
       <a href="#jobs" data-section="jobs" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/></svg><span>Роботи</span></a>
-      <a href="#games" data-section="games" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 14v-1a4 4 0 0 1 4-4zM8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".6"/><circle cx="17.6" cy="13.6" r=".6"/></svg><span>Ігри</span></a>
+      <a href="#games" data-section="games" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 14v-1a4 4 0 0 1 4-4zM8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".6"/><circle cx="17.6" cy="13.6" r=".6"/></svg><span>Ігри</span><b class="cb-tabs__badge" data-duel-badge title="Дуелі: виклики й результати" hidden></b></a>
       <a href="#fmap" data-section="fmap" role="tab"><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg><span>Карта</span></a>
       <a href="#leadership" data-section="leadership" id="cbLeadTab" role="tab" hidden><svg class="cb-tabs__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h16l-1.5-9-4.5 4-2-6-2 6-4.5-4z"/></svg><span>Керівництво</span></a>
     </nav>
@@ -199,7 +207,7 @@
       <header class="cb-section-head">
         <span class="cb-eyebrow">Ігри сімʼї</span>
         <h2>Ігри</h2>
-        <p>Власна гра CASTRO: будуй імперію в 3D, прокачуй бізнеси й змагайся з усією сімʼєю. У кожному бізнесі — своя робота, яку можна зробити самому.</p>
+        <p>Власна гра CASTRO: будуй імперію в 3D, прокачуй бізнеси й змагайся з усією сімʼєю. А в рулетці й дуелі можна ризикнути грошима з рахунку.</p>
       </header>
       <a class="cb-play" href="/cabinet/game/">
         <span class="cb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -212,6 +220,26 @@
         </span>
         <img class="cb-play__logo" src="/assets/castro-logo.webp" alt="">
       </a>
+      <button type="button" class="cb-play cb-play--roulette" data-roulette>
+        <span class="cb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="cb-play__body">
+          <span class="cb-play__tag">Казино • на гроші з рахунку</span>
+          <span class="cb-play__title">РУЛЕТКА<b>0 — 36</b></span>
+          <span class="cb-play__text">Став долари з рахунку на червоне чи чорне, парне чи непарне або на число. Виграв — гроші одразу на рахунку, програв — ставка згорає.</span>
+          <span class="cb-play__btn">▶ Грати</span>
+        </span>
+        <span class="cb-play__wheel" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="cb-play cb-play--roulette cb-play--duel" data-duel>
+        <span class="cb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="cb-play__body">
+          <span class="cb-play__tag">Дуель • 3D • на гроші з рахунку <b class="cb-tabs__badge" data-duel-badge hidden></b></span>
+          <span class="cb-play__title">ДУЕЛЬ<b>РОСІЙСЬКА РУЛЕТКА</b></span>
+          <span class="cb-play__text">Виклич учасника сімʼї: твоя ставка, від 1 до 6 патронів у барабані. Хто лишився за столом — забирає банк.</span>
+          <span class="cb-play__btn">▶ Грати</span>
+        </span>
+        <span class="cb-play__drum" aria-hidden="true"></span>
+      </button>
     </section>
 
     <section class="cb-panel cb-contracts" data-panel="reports" id="reports" role="tabpanel" hidden>
@@ -284,11 +312,13 @@
 <script src="/auth.js?v=20260926" defer></script>
 <script src="/profile.js?v=20261116" defer></script>
 <script src="/castro.js?v=20260926f"></script>
-<script src="/cabinet/cabinet.js?v=20261218"></script>
+<script src="/cabinet/cabinet.js?v=20261222h"></script>
 <script type="module" src="/cabinet/board.js?v=20261222f"></script>
 <script type="module" src="/cabinet/contracts.js?v=20261205e"></script>
-<script type="module" src="/cabinet/staff.js?v=20261222f"></script>
-<script type="module" src="/cabinet/shop.js?v=20261205e"></script>
+<script type="module" src="/cabinet/staff.js?v=20261222h"></script>
+<script type="module" src="/cabinet/shop.js?v=20261222h"></script>
+<script type="module" src="/cabinet/game/minigames/roulette.js?v=20261221t"></script>
+<script type="module" src="/cabinet/game/minigames/duel.js?v=20261221v"></script>
 <script type="module" src="/cabinet/ng.js?v=20261218a"></script>
 <script src="/cursor.js?v=20260926"></script>
 </body>

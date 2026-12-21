@@ -3,6 +3,8 @@
 // Права й перевірка даних — у спільному ядрі cabinet/contracts-core.js (той самий код, що й у демо кабінету).
 import { createContractsApi } from "../../../cabinet/contracts-core.js";
 import { shopApi } from "./shop.js";
+import { rouletteApi } from "./roulette.js";
+import { duelApi } from "./duel.js";
 import { memberInfo } from "./live.js";
 
 const parse = (t, d) => { try { return JSON.parse(t); } catch { return d; } };
@@ -307,6 +309,16 @@ export async function handleContracts(request, env, url, h) {
     const text = await request.text();
     if (text.length > 100_000) return h.json(request, env, { ok: false, error: "too_big" }, 413);
     try { body = text ? JSON.parse(text) : {}; } catch { return h.json(request, env, { ok: false, error: "bad_json" }, 400); }
+  }
+  // рулетка: ставки з того самого рахунку
+  if (url.pathname.startsWith("/contracts/roulette/")) {
+    const { status, data } = await rouletteApi(env)(request.method, url.pathname, body, { id: userId, name: session.user.name || session.user.username || "Discord" });
+    return h.json(request, env, data, status);
+  }
+  // дуелі «російська рулетка»: ставки між учасниками з того самого рахунку
+  if (url.pathname.startsWith("/contracts/duel/")) {
+    const { status, data } = await duelApi(env, h.callCabinet)(request.method, url.pathname, body, { id: userId, name: session.user.name || session.user.username || "Discord" });
+    return h.json(request, env, data, status);
   }
   // магазин: покупки за долари з рахунку, замовлення, каталог (керівництво)
   if (url.pathname.startsWith("/contracts/shop/")) {

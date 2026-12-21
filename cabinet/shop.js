@@ -43,7 +43,7 @@ if (isDemo) {
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
   const cl = (v) => JSON.parse(JSON.stringify(v));
   // баланс у демо = рахунок демо-контрактів + рух у магазині
-  const otherLedger = () => { try { return JSON.parse(localStorage.getItem("castro.contracts.demo.v3"))?.ledger || []; } catch { return []; } };
+  const otherLedger = () => ["castro.contracts.demo.v3", "castro.roulette.demo.v1", "castro.duel.demo.v1"].flatMap((k) => { try { return JSON.parse(localStorage.getItem(k))?.ledger || []; } catch { return []; } });
   const balance = async (uid) => [...otherLedger(), ...s.ledger].filter((l) => l.userId === uid).reduce((a, l) => a + l.amount, 0);
   const store = {
     balance,
