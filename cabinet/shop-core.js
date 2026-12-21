@@ -43,7 +43,7 @@ function cleanItem(x) {
  *   listItems() → [item]; getItem(id); putItem(item); delItem(id)
  *   balance(userId) → число
  *   bought(userId, itemId) → скільки штук уже куплено (не рахуючи скасованих)
- *   buy(order) → "ok" | "insufficient" | "out_of_stock" | "changed"   — атомарно: списати гроші, зменшити залишок, створити замовлення
+ *   buy(order, limit) → "ok" | "insufficient" | "out_of_stock" | "changed" | "limit_reached"   — атомарно (limit — штук на людину, 0 — без ліміту): списати гроші, зменшити залишок, створити замовлення
  *   getOrder(id); listOrders({ userId?, status?, limit }) — status "handled" = видані й скасовані
  *   deliver(id, patch) → bool (лише з pending)
  *   cancel(order, patch) → bool (лише з pending; повертає гроші й залишок)
@@ -87,7 +87,8 @@ export function createShopApi(store, opts = {}) {
         id: newId(), userId: u.id, userName: str(u.name, 60), itemId: item.id, title: item.title, emoji: item.emoji || SHOP_CATEGORIES[item.category]?.emoji || "",
         qty, price: item.price, total, comment: str(b.comment, 200), status: "pending", ts: now(),
       };
-      const res = await store.buy(order);
+      const res = await store.buy(order, item.limit);
+      if (res === "limit_reached") fail(409, "limit_reached");
       if (res === "insufficient") fail(409, "insufficient");
       if (res === "out_of_stock") fail(409, "out_of_stock");
       if (res !== "ok") fail(409, "price_changed");

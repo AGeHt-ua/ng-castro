@@ -50,7 +50,7 @@ export function d1ShopStore(db) {
 
     // Одна транзакція (batch): списання лише якщо вистачає грошей і товар ще є за цією ціною;
     // залишок і замовлення — лише якщо списання відбулося.
-    async buy(o) {
+    async buy(o, limit = 0) {
       await ensure();
       const ref = `shop:${o.id}`;
       const paid = "EXISTS (SELECT 1 FROM ct_ledger WHERE ref = ? AND user_id = ?)";
@@ -58,8 +58,10 @@ export function d1ShopStore(db) {
         p(`INSERT OR IGNORE INTO ct_ledger (user_id, user_name, amount, kind, ref, note, ts)
            SELECT ?, ?, ?, 'shop', ?, ?, ?
            WHERE (SELECT COALESCE(SUM(amount), 0) FROM ct_ledger WHERE user_id = ?) >= ?
-             AND EXISTS (SELECT 1 FROM sh_items WHERE id = ? AND active = 1 AND price = ? AND (stock IS NULL OR stock >= ?))`,
-          o.userId, o.userName, -o.total, ref, `Магазин: ${o.title}${o.qty > 1 ? ` × ${o.qty}` : ""}`, o.ts, o.userId, o.total, o.itemId, o.price, o.qty),
+             AND EXISTS (SELECT 1 FROM sh_items WHERE id = ? AND active = 1 AND price = ? AND (stock IS NULL OR stock >= ?))
+             AND (? = 0 OR (SELECT COALESCE(SUM(qty), 0) FROM sh_orders WHERE user_id = ? AND item_id = ? AND status <> 'cancelled') + ? <= ?)`,
+          o.userId, o.userName, -o.total, ref, `Магазин: ${o.title}${o.qty > 1 ? ` × ${o.qty}` : ""}`, o.ts, o.userId, o.total, o.itemId, o.price, o.qty,
+          limit, o.userId, o.itemId, o.qty, limit),
         p(`UPDATE sh_items SET stock = stock - ? WHERE id = ? AND stock IS NOT NULL AND ${paid}`, o.qty, o.itemId, ref, o.userId),
         p(`INSERT INTO sh_orders (id, user_id, user_name, item_id, title, qty, price, total, status, data, ts)
            SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ? WHERE ${paid}`,
@@ -69,6 +71,7 @@ export function d1ShopStore(db) {
       const item = await this.getItem(o.itemId);
       if (!item || !item.active || item.price !== o.price) return "changed";
       if (item.stock != null && item.stock < o.qty) return "out_of_stock";
+      if (limit && (await this.bought(o.userId, o.itemId)) + o.qty > limit) return "limit_reached";
       return "insufficient";
     },
 

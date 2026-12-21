@@ -3,10 +3,9 @@
 // Права й перевірка даних — у спільному ядрі cabinet/contracts-core.js (той самий код, що й у демо кабінету).
 import { createContractsApi } from "../../../cabinet/contracts-core.js";
 import { shopApi } from "./shop.js";
+import { memberInfo } from "./live.js";
 
 const parse = (t, d) => { try { return JSON.parse(t); } catch { return d; } };
-const ACCESS_TTL_MS = 10 * 60 * 1000;
-const ACCESS_STALE_MS = 24 * 60 * 60 * 1000;
 const MEMBERS_TTL_MS = 10 * 60 * 1000;
 
 // Рахунок учасника в доларах: кожен рядок — зарахування (+) чи списання (−). Створюється сам (0007_wallet.sql).
@@ -16,11 +15,11 @@ const LEDGER_SCHEMA = [
   "CREATE UNIQUE INDEX IF NOT EXISTS ct_ledger_ref ON ct_ledger (ref, user_id) WHERE ref <> ''",
   "CREATE INDEX IF NOT EXISTS ct_ledger_user ON ct_ledger (user_id, ts DESC)",
 ];
-let ledgerReady = false;
+const ledgerReady = new WeakSet();
 
 export function d1ContractsStore(db) {
   const all = async (sql, ...a) => (await db.prepare(sql).bind(...a).all()).results || [];
-  const ensureLedger = async () => { if (!ledgerReady) { await db.batch(LEDGER_SCHEMA.map((q) => db.prepare(q))); ledgerReady = true; } };
+  const ensureLedger = async () => { if (!ledgerReady.has(db)) { await db.batch(LEDGER_SCHEMA.map((q) => db.prepare(q))); ledgerReady.add(db); } };
   const first = (sql, ...a) => db.prepare(sql).bind(...a).first();
   const run = (sql, ...a) => db.prepare(sql).bind(...a).run();
   const rowReport = (r) => ({ ...parse(r.data, {}), id: r.id, contractId: r.run_id, userId: r.user_id, userName: r.user_name, ts: r.ts });
@@ -39,6 +38,18 @@ export function d1ContractsStore(db) {
         id, contractId, userId, userName, ts, JSON.stringify(d));
     },
     async delReport(id) { await run("DELETE FROM ct_contribs WHERE id = ?", id); },
+    // Одна транзакція (batch): статус міняється лише з pending, гроші — лише якщо статус змінили саме ми.
+    async review(r, credits) {
+      await ensureLedger();
+      const { id, contractId, userId, userName, ts, ...d } = r;
+      const mine = "EXISTS (SELECT 1 FROM ct_contribs WHERE id = ? AND json_extract(data, '$.reviewedAt') = ? AND json_extract(data, '$.reviewedBy') = ?)";
+      const res = await db.batch([
+        db.prepare("UPDATE ct_contribs SET data = ? WHERE id = ? AND json_extract(data, '$.status') = 'pending'").bind(JSON.stringify(d), id),
+        ...credits.map((x) => db.prepare(`INSERT OR IGNORE INTO ct_ledger (user_id, user_name, amount, kind, ref, note, ts) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${mine}`)
+          .bind(x.userId, x.userName || "", Math.trunc(x.amount), x.kind, x.ref || "", x.note || "", r.reviewedAt, id, r.reviewedAt, r.reviewedBy)),
+      ]);
+      return !!res[0]?.meta?.changes;
+    },
 
     async credit(rows) {
       if (!rows.length) return;
@@ -70,22 +81,6 @@ export function d1ContractsStore(db) {
   };
 }
 
-// Доступ сімʼї + «керівництво» з бота CASTRO NG (те саме, що вкладка «Керівництво» в кабінеті).
-async function memberInfo(env, userId, callCabinet) {
-  const now = Date.now();
-  const cached = await env.GAME_DB.prepare("SELECT ok, lead, checked_at FROM ct_access WHERE user_id = ?").bind(userId).first();
-  if (cached && now - Number(cached.checked_at) < ACCESS_TTL_MS) return { ok: !!cached.ok, lead: !!cached.lead };
-  const { status, data } = await callCabinet(env, "state", { user_id: userId });
-  if (status === 200 && data?.ok) {
-    const ok = !!data.access, lead = !!(data.access && data.leadership);
-    await env.GAME_DB.prepare("INSERT INTO ct_access (user_id, ok, lead, checked_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET ok = excluded.ok, lead = excluded.lead, checked_at = excluded.checked_at")
-      .bind(userId, ok ? 1 : 0, lead ? 1 : 0, now).run();
-    return { ok, lead, reason: data.reason };
-  }
-  if (cached && cached.ok && now - Number(cached.checked_at) < ACCESS_STALE_MS) return { ok: true, lead: !!cached.lead };
-  return { ok: false, unavailable: true };
-}
-
 // ---- Скріншоти звітів: KV PROFILES, ключ ct-shot:<id>, публічне посилання з випадковим id (для Discord) ----
 const SHOT_TTL = 120 * 24 * 3600;
 const SHOT_MAX = 2 * 1024 * 1024;
@@ -104,14 +99,16 @@ async function serveShot(env, id) {
 
 // Список членів сімʼї для вибору учасників — з бота, кеш на 10 хв у памʼяті Worker-а.
 let membersCache = { at: 0, list: [] };
-async function listMembers(env, callCabinet) {
+// повний запис (з аватаром і днем народження) — для дошки (board.js)
+export async function familyMembers(env, callCabinet) {
   if (Date.now() - membersCache.at < MEMBERS_TTL_MS && membersCache.list.length) return membersCache.list;
   const { status, data } = await callCabinet(env, "members", {});
   if (status === 200 && data?.ok && Array.isArray(data.members)) {
-    membersCache = { at: Date.now(), list: data.members.map((m) => ({ id: String(m.id), name: String(m.name || m.id).slice(0, 60) })) };
+    membersCache = { at: Date.now(), list: data.members.map((m) => ({ id: String(m.id), name: String(m.name || m.id).slice(0, 60), avatar: m.avatar ? String(m.avatar) : null, birth_date: String(m.birth_date || "") })) };
   }
   return membersCache.list;
 }
+const listMembers = async (env, callCabinet) => (await familyMembers(env, callCabinet)).map(({ id, name }) => ({ id, name }));
 
 // ---- Панель керівництва: штат з бота (ранги, відділи, активність, запрошення) + гроші, звіти, журнал з D1 ----
 // mg_log — журнал дій керівництва (і автоматичних виплат), mg_settings — налаштування (ставки відділів).

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "check": "node --check workers/auth/src/index.js && node --check workers/join/src/index.js",
+    "test": "node --test tools/money.test.js",
     "types:auth": "wrangler types workers/auth/worker-configuration.d.ts --include-runtime false --config workers/auth/wrangler.jsonc",
     "types:join": "wrangler types workers/join/worker-configuration.d.ts --include-runtime false --config workers/join/wrangler.jsonc",
     "deploy:auth": "wrangler deploy --config workers/auth/wrangler.jsonc",

@@ -22,7 +22,6 @@
 .cticker,
 .fm-rail,
 .fm-cta,
-.tr-cta,
 #auth-box,
 .authtip__bubble,
 .page-transition__loader,
@@ -32,9 +31,6 @@
 .hero-cap,
 .hero-scroll,
 .hero-final,
-.site-footer,
-/* Адмінка магазину */
-.adminShell,
-.adminGate{
+.site-footer{
   zoom:var(--screen-z);
 }

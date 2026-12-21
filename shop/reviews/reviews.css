@@ -168,9 +168,7 @@ body.reviews .cfoot{ position:relative; z-index:2; }
 }
 
 /* щоб контент був над фоном */
-body.reviews .sparks,
-body.reviews header.topbar,
-body.reviews main.container{
+body.reviews .sparks{
   position: relative;
   z-index: 2;
 }
@@ -276,4 +274,4 @@ body.reviews main.container{
 /* Слабше на мобілках */
 @media (max-width: 700px){
   .bgReview{ opacity: .12; }
-} 
+}

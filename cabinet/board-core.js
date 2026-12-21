@@ -1,0 +1,102 @@
+// Дошка сімʼї на головній кабінету: оголошення й новини від керівництва + дні народження учасників.
+// Той самий код працює у Worker-і (сховище D1, src/board.js) і в демо кабінету на localhost (localStorage).
+// user = { id, name, lead } — lead: доступ «Керівництво» (з бота).
+
+class ApiError extends Error { constructor(status, code) { super(code); this.status = status; } }
+const fail = (s, c) => { throw new ApiError(s, c); };
+const line = (v, max) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+// текст оголошення: переноси рядків лишаються, решта керівних символів — ні
+const text = (v, max) => String(v ?? "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f]/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, max);
+const idOk = (v) => typeof v === "string" && /^[a-z0-9_-]{1,40}$/i.test(v);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+export const BOARD_TAGS = {
+  announce: { name: "Оголошення", emoji: "📢" },
+  news: { name: "Новина", emoji: "📰" },
+  important: { name: "Важливо", emoji: "❗" },
+};
+// Подарунок на день народження, $ на рахунок. Те саме число — у привітанні бота (bot.py, BIRTHDAY_GIFT).
+export const BIRTHDAY_GIFT = 50_000;
+export const BOARD_POSTS_LIMIT = 30;
+
+const leap = (y) => y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+const dayNo = (y, m, d) => Date.UTC(y, m - 1, d) / 86400000;
+
+/**
+ * Найближчі дні народження. members: [{ id, name, avatar, birth_date: "ДД.ММ" }], today: { y, m, d } (Київ).
+ * → [{ id, name, avatar, date: "ДД.ММ", inDays }] від найближчого; inDays 0 — сьогодні.
+ * 29.02 у невисокосний рік святкуємо 28.02 — так само, як бот.
+ */
+export function upcomingBirthdays(members, today) {
+  const out = [];
+  for (const m of members || []) {
+    const match = /^(\d{1,2})\.(\d{1,2})$/.exec(String(m?.birth_date || ""));
+    if (!match) continue;
+    const d = Number(match[1]), mo = Number(match[2]);
+    if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(2000, mo, 0)).getUTCDate()) continue;
+    const at = (y) => dayNo(y, mo, mo === 2 && d === 29 && !leap(y) ? 28 : d) - dayNo(today.y, today.m, today.d);
+    let inDays = at(today.y);
+    if (inDays < 0) inDays = at(today.y + 1);
+    out.push({ id: String(m.id), name: String(m.name || m.id), avatar: m.avatar || null, date: `${String(d).padStart(2, "0")}.${String(mo).padStart(2, "0")}`, inDays });
+  }
+  return out.sort((a, b) => a.inDays - b.inDays || a.name.localeCompare(b.name));
+}
+
+/**
+ * store (async): listPosts(limit) → [post] (закріплені першими, далі новіші); getPost(id); putPost(post); delPost(id)
+ * opts.listMembers() → [{ id, name, avatar, birth_date }]; opts.today() → { y, m, d } за Києвом
+ */
+export function createBoardApi(store, opts = {}) {
+  const now = () => (opts.now ? opts.now() : Date.now());
+  const needLead = (u) => { if (!u.lead) fail(403, "forbidden"); };
+
+  const routes = {
+    "GET /board/state": async (u) => {
+      let members = [];
+      try { members = (await opts.listMembers?.()) || []; } catch {}
+      const all = upcomingBirthdays(members, opts.today());
+      return {
+        me: { id: u.id, name: u.name, lead: !!u.lead }, tags: BOARD_TAGS, gift: BIRTHDAY_GIFT,
+        posts: await store.listPosts(BOARD_POSTS_LIMIT),
+        // усі сьогоднішні + найближчі (разом до 8)
+        birthdays: all.filter((b, i) => b.inDays === 0 || i < 8),
+      };
+    },
+
+    "POST /board/post": async (u, b) => {
+      needLead(u);
+      const x = b?.post || {};
+      const prev = idOk(x.id) ? await store.getPost(x.id) : null;
+      const post = {
+        id: prev?.id || newId(),
+        title: line(x.title, 80) || fail(400, "title_required"),
+        text: text(x.text, 1500),
+        tag: BOARD_TAGS[x.tag] ? x.tag : "announce",
+        pinned: !!x.pinned,
+        byId: prev?.byId || u.id, byName: prev?.byName || line(u.name, 60),
+        ts: prev?.ts || now(), ...(prev ? { editedAt: now() } : {}),
+      };
+      await store.putPost(post);
+      return { post };
+    },
+
+    "POST /board/delete": async (u, b) => {
+      needLead(u);
+      if (!idOk(b?.id)) fail(400, "bad_request");
+      await store.delPost(b.id);
+      return {};
+    },
+  };
+
+  return async function handle(method, path, body, user) {
+    const fn = routes[`${method} ${path}`];
+    if (!fn) return { status: 404, data: { ok: false, error: "not_found" } };
+    if (!user?.id) return { status: 401, data: { ok: false, error: "unauthorized" } };
+    try { return { status: 200, data: { ok: true, ...(await fn(user, body)) } }; }
+    catch (e) {
+      if (e instanceof ApiError) return { status: e.status, data: { ok: false, error: e.message } };
+      console.error("board api", e);
+      return { status: 500, data: { ok: false, error: "server_error" } };
+    }
+  };
+}

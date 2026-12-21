@@ -42,6 +42,7 @@ if (isDemo) {
     async seeded() { return s.seeded; }, async markSeeded() { s.seeded = true; save(); },
     async getReport(id) { return s.reports[id] ? cl(s.reports[id]) : null; }, async putReport(r) { s.reports[r.id] = cl(r); save(); },
     async delReport(id) { delete s.reports[id]; save(); },
+    async review(r, credits) { if (s.reports[r.id]?.status !== "pending") return false; s.reports[r.id] = cl(r); await this.credit(credits); return true; },
     async credit(rows) {
       for (const x of rows) if (!s.ledger.some((l) => l.ref === x.ref && l.userId === x.userId)) s.ledger.push({ ...x, ts: Date.now() });
       save();

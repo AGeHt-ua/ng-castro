@@ -218,7 +218,8 @@ html.page-transition-content-reveal body.home .hero-content.hero-final{ animatio
   gap:18px;
   padding:6px 22px 6px 14px;
   overflow:hidden;
-  color:rgba(255,255,255,.3);
+  color:rgba(255,255,255,.86);
+  text-shadow:0 2px 26px rgba(0,0,0,.7);
   text-decoration:none;
   border:1px solid transparent;
   clip-path:polygon(0 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%);
@@ -251,7 +252,7 @@ html.page-transition-content-reveal body.home .hero-content.hero-final{ animatio
   opacity:0;
   transition:opacity .25s ease, transform .25s ease;
 }
-.hmenu a:is(:hover, :focus-visible, .is-on){ color:#050506; border-color:#fff; outline:none; }
+.hmenu a:is(:hover, :focus-visible, .is-on){ color:#050506; text-shadow:none; border-color:#fff; outline:none; }
 .hmenu a:is(:hover, :focus-visible, .is-on)::before{ transform:none; }
 .hmenu a:is(:hover, :focus-visible, .is-on) small{ color:var(--red); }
 .hmenu a:is(:hover, :focus-visible, .is-on) i{ opacity:1; transform:translateX(4px); }

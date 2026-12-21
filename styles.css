@@ -8,9 +8,6 @@
   --red2:#b31222;
   --border:rgba(255,255,255,.10);
   --shadow: 0 20px 60px rgba(0,0,0,.35);
-  --wrap: 1220px;
-  --gap:18px;
-  --max:1220px;
 }
 
 *{ box-sizing: border-box; }
@@ -40,26 +37,9 @@ figure{
 .muted{ color: var(--muted); }
 .small{ font-size: .9rem; }
 
-.container{
-  width: min(var(--max), 94vw); /* або 100% з padding */
-  margin-inline: auto;
-  padding-inline: 16px;
-}
-
 /* =========================
    PAGES (shared)
    ========================= */
-
-.pagehead{
-  position: relative;
-  padding: 26px 0 18px;
-  background:
-    radial-gradient(900px 520px at 20% 10%, rgba(224,24,45,.18), transparent 55%),
-    linear-gradient(180deg, #0b0b0f, #07070b);
-  border-bottom: 1px solid var(--border);
-}
-
-.pagehead__inner h1{margin: 10px 0 6px; font-size: 2rem;}
 
 .back{ /* підтягуємо стиль кнопки */
   display:inline-flex;
@@ -95,7 +75,7 @@ figure{
 }
 
 .form{display:flex;flex-direction:column;gap:12px;margin-top:12px}
-.form__row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
 label{display:flex;flex-direction:column;gap:6px;font-weight:800}
 input,select,textarea{
   border-radius:14px;
@@ -111,23 +91,7 @@ textarea{resize:vertical}
 
 @media (max-width: 980px){
   .grid{grid-template-columns:1fr}
-  .form__row{grid-template-columns:1fr}
-}
 
-.back-btn{
-  text-decoration:none;
-  font-weight:900;
-  padding:10px 14px;
-  border-radius:14px;
-  border:1px solid rgba(255,255,255,.12);
-  background: rgba(255,255,255,.06);
-  color: var(--text);
-  transition:.18s;
-}
-
-.back-btn:hover{
-  transform: translateY(-2px);
-  background: rgba(255,255,255,.1);
 }
 
 /* =========================================================
@@ -140,13 +104,6 @@ textarea{resize:vertical}
 }
 
 /* робимо стрілку ЯСКРАВІШОЮ */
-.authtip__arrow span{
-  border-right-color: #ff2a3d !important;
-  border-bottom-color: #ff2a3d !important;
-  filter:
-    drop-shadow(0 0 6px rgba(255,42,61,.8))
-    drop-shadow(0 0 14px rgba(255,42,61,.6));
-}
 
 /* робимо бульбашку контрастнішою */
 .authtip__bubble{
@@ -261,4 +218,4 @@ textarea{resize:vertical}
 html.is-video-loading,
 body.is-video-loading{
   overflow: hidden;
-} 
+}

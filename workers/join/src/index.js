@@ -221,6 +221,15 @@ export default {
       if (current.status === "pending") return json(request, env, { ok: false, error: "Твоя заявка вже на розгляді." }, 409);
       if (current.cooldownUntil && new Date(current.cooldownUntil).getTime() > Date.now()) return json(request, env, { ok: false, error: "Після скасування потрібно зачекати 30 хвилин." }, 429);
 
+      // Бот приймає заявку лише від того, хто вже на Discord-сервері й ще не учасник — перевіряємо до публікації.
+      if (env.GUILD_ID) {
+        const member = await botFetch(env, `/guilds/${env.GUILD_ID}/members/${session.user.id}`);
+        if (member.status === 404) return json(request, env, { ok: false, error: "Спершу зайди на Discord-сервер сім’ї, а потім подай заявку." }, 409);
+        if (member.ok && env.MEMBER_ROLE_ID && ((await member.json()).roles || []).includes(String(env.MEMBER_ROLE_ID))) {
+          return json(request, env, { ok: false, error: "Ти вже учасник сім’ї." }, 409);
+        }
+      }
+
       const uploadedPhoto = data.get("charPhoto");
       const hasPhoto = uploadedPhoto && typeof uploadedPhoto === "object" && Number(uploadedPhoto.size) > 0;
       if (hasPhoto && (!String(uploadedPhoto.type || "").startsWith("image/") || Number(uploadedPhoto.size) > 5 * 1024 * 1024)) {

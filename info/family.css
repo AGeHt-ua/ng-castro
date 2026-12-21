@@ -193,8 +193,7 @@
 }
 .fm-strip a:hover{ border-color:rgba(255,64,78,.6); transform:translateY(-3px); }
 .fm-strip img{ width:100%; height:auto; aspect-ratio:16/10; object-fit:contain; display:block; }
-.fm-strip span{ font:400 17px/1.05 var(--c-display); letter-spacing:.03em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-
+.fm-strip span{ font:400 17px/1.3 var(--c-display); letter-spacing:.03em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
 /* ---------- Галерея ---------- */
 .fm-gallery{
@@ -336,57 +335,10 @@ body.fm-lock{ overflow:hidden; }
   box-shadow:0 10px 30px rgba(0,0,0,.5); animation:fmMapTagIn .6s .9s cubic-bezier(.2,.7,.2,1) both;
 }
 .fm-map .map__spot.hq .map__label::before{ content:"Особняк"; display:block; margin-bottom:5px; font:800 11px/1 var(--c-body); letter-spacing:.3em; color:var(--c-red-hot); }
-@keyframes fmMapTagIn{ from{ opacity:0; transform:translateX(20px); } }
-.fm-map__stage{
-  position:relative; width:100%; max-height:calc(100svh - 250px); aspect-ratio:1450 / 1289;
-  margin:0 auto;
-  transform-origin:var(--x) var(--y);
-  transition:transform .8s cubic-bezier(.2,.7,.2,1);
-  animation:fmMapZoomIn 1.2s cubic-bezier(.2,.7,.2,1) both;
-}
-@supports (height:1svh){ .fm-map__stage{ width:min(100%, calc((100svh - 250px) * 1450 / 1289)); } }
-.fm-map.is-zoomed .fm-map__stage{ transform:scale(2); }
-.fm-map__stage img{
-  display:block; width:100%; height:100%; object-fit:cover;
-  filter:contrast(1.08) saturate(1.1) brightness(.95);
-}
+
 /* червоний відтінок поверх карти — у стилі сайту */
-.fm-map__stage::after{
-  content:""; position:absolute; inset:0; pointer-events:none;
-  background:radial-gradient(circle at var(--x) var(--y), rgba(224,24,45,.0) 0, rgba(224,24,45,.0) 12%, rgba(5,5,6,.35) 60%, rgba(5,5,6,.6) 100%);
-  mix-blend-mode:multiply;
-}
 
 /* Мітка особняка з радаром */
-.fm-map__pin{ position:absolute; left:var(--x); top:var(--y); z-index:2; width:0; height:0; }
-.fm-map__pin i{
-  position:absolute; left:-60px; top:-60px; width:120px; height:120px; border-radius:50%;
-  border:2px solid rgba(255,42,61,.9); opacity:0;
-  animation:fmMapPing 2.4s cubic-bezier(.2,.7,.2,1) infinite;
-}
-.fm-map__pin i:nth-child(2){ animation-delay:.8s; }
-.fm-map__pin i:nth-child(3){ animation-delay:1.6s; }
-.fm-map__pin b{
-  position:absolute; left:-26px; top:-26px; width:52px; height:52px; border-radius:50%;
-  border:2px solid var(--c-red-hot);
-  box-shadow:0 0 0 4px rgba(224,24,45,.25), 0 0 30px rgba(255,42,61,.8), inset 0 0 18px rgba(255,42,61,.5);
-}
-.fm-map.is-zoomed .fm-map__pin{ transform:scale(.5); }
-.fm-map__tag{
-  position:absolute; left:var(--x); top:var(--y); z-index:2;
-  transform:translate(36px, -78px);
-  padding:9px 14px 10px; white-space:nowrap;
-  background:rgba(8,8,10,.9); border:1px solid rgba(255,42,61,.7); border-left:3px solid var(--c-red);
-  font:400 18px/1 var(--c-display); letter-spacing:.06em; text-transform:uppercase; color:#fff;
-  box-shadow:0 10px 30px rgba(0,0,0,.5);
-  animation:fmMapTag .6s .9s cubic-bezier(.2,.7,.2,1) both;
-}
-.fm-map__tag small{ display:block; margin-bottom:5px; font:800 11px/1 var(--c-body); letter-spacing:.3em; color:var(--c-red-hot); }
-.fm-map__tag::before{
-  content:""; position:absolute; left:-36px; bottom:-30px; width:44px; height:1px; background:rgba(255,42,61,.8);
-  transform-origin:right; transform:rotate(-40deg);
-}
-.fm-map.is-zoomed .fm-map__tag{ transform:translate(18px, -40px) scale(.5); transform-origin:left bottom; }
 
 /* Приціл, скан-лінія, віньєтка */
 .fm-map__cross{ position:absolute; z-index:1; pointer-events:none; background:rgba(255,42,61,.35); }
@@ -416,7 +368,6 @@ body.fm-lock{ overflow:hidden; }
 
 @keyframes fmMapFade{ from{ opacity:0; } }
 @keyframes fmMapIn{ from{ opacity:0; transform:translateY(24px) scale(.97); } }
-@keyframes fmMapZoomIn{ from{ transform:scale(1.35); filter:blur(6px); opacity:.2; } }
 @keyframes fmMapPing{ 0%{ transform:scale(.3); opacity:1; } 100%{ transform:scale(1.6); opacity:0; } }
 @keyframes fmMapTag{ from{ opacity:0; transform:translate(56px, -78px); } }
 @keyframes fmMapCrossX{ from{ transform:scaleX(0); } }
@@ -435,9 +386,9 @@ body.fm-lock{ overflow:hidden; }
   .fm-map__addr b{ font-size:20px; }
 }
 @media (prefers-reduced-motion: reduce){
-  .fm-map, .fm-map__panel, .fm-map__stage, .fm-map__tag, .fm-map__cross{ animation:none; }
-  .fm-map__scan, .fm-map__pin i, .fm-map__live i{ animation:none; }
-  .fm-map__stage{ transition:none; }
+  .fm-map, .fm-map__panel, .fm-map__cross{ animation:none; }
+  .fm-map__scan, .fm-map__live i{ animation:none; }
+
 }
 
 /* ---------- Заклик ---------- */

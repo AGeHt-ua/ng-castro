@@ -1,7 +1,7 @@
 /* CASTRO Glass Protocol — shared submit overlay for Join and Shop. */
 .wowOverlay{position:fixed!important;inset:0!important;z-index:100000!important;display:grid!important;place-items:center!important;padding:20px!important;overflow:auto!important;background:rgba(4,4,7,.68)!important;backdrop-filter:blur(11px) saturate(.82)!important;-webkit-backdrop-filter:blur(11px) saturate(.82)!important}
 .wowOverlay.wowHidden{display:none!important}
-body.protocolMode .topbar{display:grid!important;pointer-events:none!important}
+
 body.protocolMode .wrap{display:block!important;pointer-events:none!important}
 .wowOverlay__page{width:min(100%,500px)!important;height:auto!important;min-height:0!important;display:block!important;margin:auto!important;padding:0!important}
 .wowOverlay__card{position:relative!important;width:100%!important;max-width:none!important;padding:34px 30px 28px!important;overflow:hidden!important;text-align:center!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:30px!important;background:radial-gradient(420px 210px at 50% -8%,rgba(224,24,45,.22),transparent 70%),linear-gradient(180deg,rgba(20,20,27,.88),rgba(7,7,11,.92))!important;box-shadow:0 35px 110px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.07)!important;backdrop-filter:blur(24px)!important;-webkit-backdrop-filter:blur(24px)!important}

@@ -187,7 +187,7 @@ export async function ngTick(env, h = {}, opts = {}) {
 }
 
 // ---- події для бота ----
-const kyiv = (ms) => {
+export const kyiv = (ms) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Kyiv", weekday: "short", hour: "2-digit", year: "numeric", month: "2-digit", day: "2-digit", hourCycle: "h23" })
     .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return { weekday: p.weekday, hour: Number(p.hour), date: `${p.year}-${p.month}-${p.day}` };

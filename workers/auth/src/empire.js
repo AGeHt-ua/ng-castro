@@ -390,18 +390,25 @@ const parseRow = (row) => ({
 
 export const loadState = async (db, userId, now) => {
   const row = await db.prepare("SELECT * FROM empire WHERE user_id = ?").bind(userId).first();
-  return row ? { state: parseRow(row), isNew: false } : { state: freshState(now), isNew: true };
+  if (!row) return { state: freshState(now), isNew: true };
+  const state = parseRow(row);
+  state.loaded_at = Number(row.updated_at);   // для saveState: запис лише якщо рядок ніхто не змінив
+  return { state, isNew: false };
 };
 
+// Два запити одночасно читають той самий стан; запише лише перший, другий отримає "conflict" (інакше нагорода двічі).
 export const saveState = async (db, userId, user, state) => {
-  await db.prepare(
+  const res = await db.prepare(
     `INSERT INTO empire (user_id, name, avatar, cash, earned, levels, hq, incidents, updated_at, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, avatar = excluded.avatar, cash = excluded.cash,
-       earned = excluded.earned, levels = excluded.levels, hq = excluded.hq, incidents = excluded.incidents, updated_at = excluded.updated_at`,
+       earned = excluded.earned, levels = excluded.levels, hq = excluded.hq, incidents = excluded.incidents, updated_at = excluded.updated_at
+     WHERE empire.updated_at = ?`,
   ).bind(userId, String(user?.name || "").slice(0, 64), user?.avatar || null, state.cash, state.earned,
     JSON.stringify(state.levels), state.hq, JSON.stringify({ active: state.incidents || {}, cooldowns: state.cooldowns || {}, raid: state.raid || null, attack: state.attack || null, debuff: state.debuff || null, battle: state.battle || null, arsenal: state.arsenal || null, stats: state.stats || null }),
-    state.updated_at, state.created_at).run();
+    state.updated_at, state.created_at, state.loaded_at ?? null).run();
+  if (!res.meta?.changes) throw new Error("conflict");
+  state.loaded_at = state.updated_at;
 };
 
 export const topPlayers = async (db, limit = 15) => {

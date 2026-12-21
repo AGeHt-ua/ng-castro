@@ -245,14 +245,7 @@ html.page-transition-background-only body.home > .auth,
 html.page-transition-background-only body.home .hero-content,
 html.page-transition-background-only body.home > footer,
 html.page-transition-background-only body.info > .auth,
-html.page-transition-background-only body.info > .topbar,
-html.page-transition-background-only body.info > .container,
-html.page-transition-background-only body.page-join > .auth,
-html.page-transition-background-only body.page-join > .topbar,
-html.page-transition-background-only body.page-join > .wrap,
-html.page-transition-background-only body.order > .auth,
-html.page-transition-background-only body.order > .topbar,
-html.page-transition-background-only body.order > .container{
+html.page-transition-background-only body.order > .auth{
   opacity:0 !important;
   visibility:hidden !important;
   pointer-events:none !important;
@@ -262,22 +255,9 @@ html.page-transition-content-reveal body.home .hero-content{
   animation:pageTransitionContentIn .82s cubic-bezier(.18,.78,.22,1) both;
 }
 
-html.page-transition-content-reveal body.info > .topbar,
-html.page-transition-content-reveal body.page-join > .topbar,
-html.page-transition-content-reveal body.order > .topbar{
-  animation:pageTransitionTopIn .68s cubic-bezier(.18,.78,.22,1) both;
-}
-
-html.page-transition-content-reveal body.info > .container,
-html.page-transition-content-reveal body.page-join > .wrap,
-html.page-transition-content-reveal body.order > .container{
-  animation:pageTransitionContentIn .86s cubic-bezier(.18,.78,.22,1) .06s both;
-}
-
 html.page-transition-content-reveal body.home > .auth,
 html.page-transition-content-reveal body.home > footer,
 html.page-transition-content-reveal body.info > .auth,
-html.page-transition-content-reveal body.page-join > .auth,
 html.page-transition-content-reveal body.order > .auth{
   animation:pageTransitionTopIn .62s ease-out .12s both;
 }

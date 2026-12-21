@@ -14,7 +14,7 @@
 .map__label b{color:var(--gold); font-weight:600}
 .map__tools{position:absolute; right:10px; top:10px; display:flex; flex-direction:column; gap:6px; z-index:3}
 .map__tools button{width:32px; height:32px; border-radius:8px; border:1px solid var(--line2); background:rgba(8,8,11,.85); cursor:pointer}
-.map__filters{position:absolute; left:10px; top:10px; z-index:3; display:flex; gap:6px; flex-wrap:wrap}
+
 .map__coords{position:absolute; left:10px; bottom:10px; z-index:3; font-size:11px; padding:4px 8px; border-radius:6px; background:rgba(8,8,11,.85); color:var(--muted)}
 .map__tiles{position:absolute; inset:0}
 .map__tile{position:absolute; max-width:none; image-rendering:auto; pointer-events:none}

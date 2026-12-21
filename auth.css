@@ -5,34 +5,12 @@
    ========================================================= */
 
 :root{
-  --castro-red: #e0182d;
-  --castro-red-2: #b31222;
-
   --txt: rgba(243,243,246,.96);
-  --txt-dim: rgba(243,243,246,.74);
-
-  --bg-0: #09090d;
   --bg-1: rgba(10,10,14,.68);
-  --bg-2: rgba(17,16,24,.94);
-  --bg-3: rgba(255,255,255,.05);
-
   --stroke-1: rgba(255,255,255,.10);
-  --stroke-2: rgba(255,255,255,.14);
-
   --shadow-1: 0 18px 60px rgba(0,0,0,.45);
-  --shadow-2: 0 42px 140px rgba(0,0,0,.72);
-
   --ok: #2ecc71;
-  --warn: #f1c40f;
   --bad: #ff4d5f;
-  --violet: #8c5aff;
-  --blue: #57a4ff;
-
-  --r-12: 12px;
-  --r-14: 14px;
-  --r-16: 16px;
-  --r-18: 18px;
-  --r-22: 22px;
 }
 
 .hidden{ display:none !important; }
@@ -175,36 +153,6 @@ button.locked{
    AUTH TIP / NUDGE
    ========================= */
 
-.nudge{
-  position: fixed;
-  inset: 0;
-  z-index: 9998;
-  display: none;
-}
-.nudge.is-open{ display:block; }
-
-.nudge__backdrop{
-  position: absolute;
-  inset: 0;
-  background: rgba(0,0,0,.65);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-}
-
-.nudge.is-open .nudge__backdrop{
-  --x: 50px;
-  --y: 50px;
-  --r: 90px;
-  background:
-    radial-gradient(circle var(--r) at var(--x) var(--y),
-      rgba(0,0,0,0) 0%,
-      rgba(0,0,0,0) 55%,
-      rgba(0,0,0,.78) 75%,
-      rgba(0,0,0,.92) 100%
-    ),
-    rgba(0,0,0,.62);
-}
-
 .authtip{
   position: fixed;
   z-index: 9999;
@@ -304,28 +252,4 @@ button.locked{
 
 [hidden]{
   display:none!important;
-}
-
-/* =========================
-   Фіксований Discord-блок не повинен перекривати topbar сторінок
-   ========================= */
-/* topbar має ширину до 1220px по центру → перетинається з кнопкою, поки екран < ~1760px */
-@media (max-width: 1760px){
-  body:has(#auth-box):not(.reviews) .topbar{
-    margin-top: 72px;
-  }
-}
-
-/* у відгуків вузький topbar (520px) — зсуваємо лише коли він реально перетинається */
-@media (max-width: 1080px){
-  body.reviews:has(#auth-box) .topbar{
-    margin-top: 72px;
-  }
-}
-
-@media (max-width: 560px){
-  body:has(#auth-box):not(.reviews) .topbar,
-  body.reviews:has(#auth-box) .topbar{
-    margin-top: 62px;
-  }
 }

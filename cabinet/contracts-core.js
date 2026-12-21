@@ -55,6 +55,7 @@ export function splitPayout(pool, people) {
  * store (async):
  *   listContracts() → [c]; putContract(c); delContract(id); seeded() → bool; markSeeded()
  *   getReport(id); putReport(r) (insert/оновлення); delReport(id)
+ *   review(r, credits) → bool — записати перевірений звіт і зарахувати гроші, лише якщо звіт ще «pending» (одним кроком)
  *   listReports({ status?, userId?, limit }) → [r]
  *     status "reviewed" = прийняті й відхилені; userId — звіти, де людина автор або учасник
  * opts.listMembers() → [{ id, name }]   — члени сімʼї (з бота) для вибору учасників
@@ -135,6 +136,7 @@ export function createContractsApi(store, opts = {}) {
       const accept = !!b.accept;
       const reason = str(b.reason, 300);
       const reviewer = { id: u.id, name: str(u.name, 60) };
+      let credits = [];
       if (accept) {
         // керівництво може поправити відсоток відділу й відсотки учасників перед прийняттям
         const pct = Math.round(num(b.payoutPct, 0, 100, payoutPctOf(c)));
@@ -145,13 +147,14 @@ export function createContractsApi(store, opts = {}) {
         const pool = Math.round((profit * pct) / 100);
         r.participants = splitPayout(pool, people);
         r.payout = { profit, pct, pool, family: profit - pool, dept: c?.dept || "" };
-        await store.credit(r.participants.filter((x) => x.amount > 0).map((x) => ({
+        credits = r.participants.filter((x) => x.amount > 0).map((x) => ({
           userId: x.id, userName: x.name, amount: x.amount, kind: "contract", ref: r.id,
           note: `${c?.title || r.contractId} · ${x.pct} %`,
-        })));
+        }));
       }
       Object.assign(r, { status: accept ? "accepted" : "rejected", reason, reviewedBy: reviewer.name, reviewedAt: now() });
-      await store.putReport(r);
+      // двоє керівників одночасно: виграє перший, другий отримує «вже перевірено» — гроші й статус не розходяться
+      if (!(await store.review(r, credits))) fail(409, "already_reviewed");
       if (opts.onReview) { try { await opts.onReview({ report: r, contract: c, status: r.status, reason, reviewer }); } catch (e) { console.warn("onReview", e); } }
       return { report: r };
     },

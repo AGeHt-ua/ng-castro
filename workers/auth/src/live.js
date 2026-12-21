@@ -56,7 +56,8 @@ export async function memberInfo(env, userId, callCabinet) {
       .bind(userId, ok ? 1 : 0, lead ? 1 : 0, now).run();
     return { ok, lead, reason: data.reason };
   }
-  if (cached && cached.ok && now - Number(cached.checked_at) < ACCESS_STALE_MS) return { ok: true, lead: !!cached.lead };
+  // бот недоступний: учасника пускаємо за добовим кешем, але без прав керівництва (гроші, звання)
+  if (cached && cached.ok && now - Number(cached.checked_at) < ACCESS_STALE_MS) return { ok: true, lead: false };
   return { ok: false, unavailable: true };
 }
 

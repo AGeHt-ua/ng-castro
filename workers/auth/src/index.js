@@ -2,6 +2,7 @@ import * as Empire from "./empire.js";
 import { handleContracts } from "./contracts.js";
 import { handleLive, memberInfo } from "./live.js";
 import { handleNg, ngTick } from "./ng.js";
+import { handleBoard, birthdayTick } from "./board.js";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
 const STATE_TTL_SECONDS = 10 * 60;
@@ -202,7 +203,15 @@ const callCabinet = async (env, action, payload) => {
       body,
       signal: controller.signal,
     });
-    const data = await response.json().catch(() => ({ ok: false, error: "bad_bot_response" }));
+    // The bot signs its answer too (cabinet_api.py): the link is plain HTTP, so an unsigned answer could be forged.
+    const text = await response.text();
+    let received;
+    try { received = base64UrlDecode(response.headers.get("X-Castro-Signature") || ""); } catch { received = new Uint8Array(); }
+    if (!constantTimeEqual(await hmac(env.CABINET_API_SECRET, `${timestamp}.resp:${nonce}.${text}`), received)) {
+      return { status: 503, data: { ok: false, error: "bad_bot_signature" } };
+    }
+    let data;
+    try { data = JSON.parse(text); } catch { data = { ok: false, error: "bad_bot_response" }; }
     return { status: response.ok ? 200 : (response.status >= 500 ? 503 : response.status), data };
   } catch {
     return { status: 503, data: { ok: false, error: "bot_unreachable" } };
@@ -232,7 +241,7 @@ const gameAccess = async (env, userId) => {
 
 const avatarUrl = (user) => (user?.id && user?.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128` : null);
 
-const handleGame = async (request, env, url) => {
+const gameRoute = async (request, env, url) => {
   const session = await getSession(request, env);
   if (!session) return json(request, env, { ok: false, error: "unauthorized" }, 401);
   if (!env.GAME_DB) return json(request, env, { ok: false, error: "game_not_configured" }, 503);
@@ -318,10 +327,20 @@ const handleGame = async (request, env, url) => {
   return json(request, env, { ok: false, error: "Not found" }, 404);
 };
 
+// Паралельний запит того самого гравця змінив стан — пробуємо ще раз на свіжому стані (тіло запиту — з копії).
+const handleGame = async (request, env, url) => {
+  try { return await gameRoute(request.clone(), env, url); } catch (error) { if (error?.message !== "conflict") throw error; }
+  try { return await gameRoute(request, env, url); } catch (error) {
+    if (error?.message !== "conflict") throw error;
+    return json(request, env, { ok: false, error: "busy" }, 409);
+  }
+};
+
 export default {
   // Cron Trigger (раз на хвилину): збирач даних сервера NG — ng.js
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(ngTick(env, { callCabinet }).catch((e) => console.error("ng tick", e)));
+    ctx.waitUntil(birthdayTick(env, callCabinet).catch((e) => console.error("birthday tick", e)));
   },
 
   async fetch(request, env, ctx) {
@@ -419,6 +438,7 @@ export default {
     if (url.pathname.startsWith("/ng/")) return handleNg(request, env, url, { getSession, callCabinet, json, memberInfo }, ctx);
     if (url.pathname.startsWith("/live/")) return handleLive(request, env, url, { getSession, callCabinet, json });
     if (url.pathname.startsWith("/contracts/")) return handleContracts(request, env, url, { getSession, callCabinet, json });
+    if (url.pathname.startsWith("/board/")) return handleBoard(request, env, url, { getSession, callCabinet, json });
 
     if (request.method === "GET" && url.pathname === "/cabinet/state") {
       const session = await getSession(request, env);

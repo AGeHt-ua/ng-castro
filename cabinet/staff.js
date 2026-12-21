@@ -376,7 +376,7 @@ async function loadLogs(more) {
 }
 
 // ---------- Картка учасника ----------
-const KIND = { contract: "Контракт", invite: "Запрошення", manual: "Вручну", shop: "Магазин" };
+const KIND = { contract: "Контракт", invite: "Запрошення", manual: "Вручну", shop: "Магазин", gift: "Подарунок" };
 function drawer(m) {
   if (!m) return "";
   const lim = D.inactive_days || 7, s = statusOf(m, lim);

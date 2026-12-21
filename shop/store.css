@@ -88,7 +88,7 @@
 
 /* ---------- Поля ---------- */
 .store label{ font-size:11px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:rgba(255,255,255,.72); }
-.store label small{ text-transform:none; letter-spacing:0; font-weight:600; color:var(--c-dim); }
+.store label small{ font-size:11px; text-transform:none; letter-spacing:0; font-weight:600; color:var(--c-dim); }
 .store .inp{
   width:100%; box-sizing:border-box; min-height:46px; padding:11px 14px;
   border:1px solid var(--c-line); border-radius:0;
@@ -172,8 +172,7 @@
 .st-sum__total dd{ font:400 34px/1 var(--c-display); color:var(--c-red-hot); }
 
 .st-field{ display:grid; gap:8px; }
-.couponRow{ display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:8px; }
-.couponRow .miniBtn{ min-height:46px; padding:0 14px; letter-spacing:.06em; }
+
 .st-send{ width:100%; }
 .status{ font-size:13px; line-height:1.5; color:var(--c-muted); white-space:pre-line; }
 
