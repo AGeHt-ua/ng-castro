@@ -1329,3 +1329,26 @@ html.sf-locked{ overflow:hidden; }
 @keyframes dlShake{ 0%{ transform:translate(0,0) rotate(0); } 25%{ transform:translate(2px,-1px) rotate(.15deg); } 50%{ transform:translate(-2px,2px) rotate(-.2deg); } 75%{ transform:translate(1px,2px) rotate(.1deg); } 100%{ transform:translate(-1px,-1px) rotate(0); } }
 @keyframes dlHeart{ 0%, 100%{ opacity:.55; } 12%{ opacity:1; } 30%{ opacity:.7; } 42%{ opacity:1; } }
 @media (prefers-reduced-motion:reduce){ .dl__stage.is-fear canvas, .dl__stage.is-fear::after{ animation:none; } .dl__match i{ transition:none; } }
+
+/* ---------- Каса: кнопки під рахунком, вікно заявки, черга в «Керівництві» (cash.js) ---------- */
+.cb-hero__cash{ display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.cb-hero__cash .ct-btn{ padding:8px 12px; font-size:11px; }
+.cb-hero__cash .ct-btn--ghost{ color:#fff; background:rgba(0,0,0,.35); }
+.cash-box{ width:min(460px, 100%); }
+.cash-hint{ margin:0 0 4px; color:var(--c-muted); line-height:1.6; font-size:14px; }
+.cash-shot .cx-drop{ width:100%; height:150px; background:center / cover no-repeat; }
+.cash-shot .cx-drop.has-file b, .cash-shot .cx-drop.has-file small{ display:none; }
+.cash-shot .cx-drop.has-file span{ padding:6px 10px; background:rgba(0,0,0,.75); }
+.cash-mine ul{ list-style:none; margin:8px 0 0; padding:0; display:grid; gap:6px; font-size:13px; }
+.cash-mine li{ display:flex; align-items:center; gap:10px; padding:8px 10px; background:rgba(255,255,255,.04); border:1px solid var(--cb-line); }
+.cash-mine li span{ flex:1; color:var(--c-muted); }
+.cash-mine em{ font-style:normal; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#ffe7b0; }
+.cash-mine em.is-accepted{ color:#c8f7d8; }
+.cash-mine em.is-rejected{ color:#ffd5da; }
+.cash-queue{ display:grid; gap:12px; }
+.cash-req{ display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
+.cash-req__shot{ flex:none; width:260px; max-width:100%; border:1px solid var(--cb-line); }
+.cash-req__shot img{ display:block; width:100%; height:150px; object-fit:cover; }
+.cash-req__body{ flex:1; min-width:240px; display:flex; flex-direction:column; gap:6px; }
+.cash-req__sum{ font:400 40px/1 var(--c-display); color:#fff; }
+.cash-req__who{ font-weight:700; }

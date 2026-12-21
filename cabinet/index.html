@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/auth.css?v=20261221s">
   <link rel="stylesheet" href="/profile.css?v=20261221s">
   <link rel="stylesheet" href="/castro.css?v=20261221u">
-  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261222j">
+  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261222k">
   <link rel="stylesheet" href="/map/map.css?v=20261222e">
   <link rel="stylesheet" href="/cabinet/ng.css?v=20261221s">
   <link rel="stylesheet" href="/page-transition.css?v=20261221s">
@@ -106,6 +106,10 @@
       <div class="cb-hero__score">
         <span class="cb-hero__label">На рахунку, $</span>
         <b class="cb-hero__points" id="cbPoints" data-count="0">0</b>
+        <div class="cb-hero__cash">
+          <button type="button" class="ct-btn" data-cash="deposit">Поповнити рахунок</button>
+          <button type="button" class="ct-btn ct-btn--ghost" data-cash="withdraw">Вивести гроші</button>
+        </div>
         <span class="cb-hero__place" id="cbPlace"></span>
       </div>
     </header>
@@ -312,10 +316,11 @@
 <script src="/auth.js?v=20260926" defer></script>
 <script src="/profile.js?v=20261116" defer></script>
 <script src="/castro.js?v=20260926f"></script>
-<script src="/cabinet/cabinet.js?v=20261222h"></script>
+<script src="/cabinet/cabinet.js?v=20261222i"></script>
 <script type="module" src="/cabinet/board.js?v=20261222f"></script>
 <script type="module" src="/cabinet/contracts.js?v=20261205e"></script>
-<script type="module" src="/cabinet/staff.js?v=20261222h"></script>
+<script type="module" src="/cabinet/staff.js?v=20261222i"></script>
+<script type="module" src="/cabinet/cash.js?v=20261221a"></script>
 <script type="module" src="/cabinet/shop.js?v=20261222h"></script>
 <script type="module" src="/cabinet/game/minigames/roulette.js?v=20261221t"></script>
 <script type="module" src="/cabinet/game/minigames/duel.js?v=20261221v"></script>

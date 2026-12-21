@@ -3,6 +3,7 @@ import { handleContracts } from "./contracts.js";
 import { handleLive, memberInfo } from "./live.js";
 import { handleNg, ngTick } from "./ng.js";
 import { handleBoard, birthdayTick } from "./board.js";
+import { cashBotReview } from "./cash.js";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
 const STATE_TTL_SECONDS = 10 * 60;
@@ -218,6 +219,21 @@ const callCabinet = async (env, action, payload) => {
   } finally {
     clearTimeout(timer);
   }
+};
+
+// Запит від бота (кнопки під заявкою каси в Discord): той самий секрет і підпис, що й у callCabinet, але з
+// "bot:" перед nonce — запит Worker'а до бота не видати за запит бота. Повтор запиту нешкідливий: заявку
+// розглядають один раз (cash.js), тож одноразовість nonce не зберігаємо.
+const signedBotBody = async (request, env) => {
+  const text = await request.text();
+  const timestamp = request.headers.get("X-Castro-Timestamp") || "";
+  const nonce = request.headers.get("X-Castro-Nonce") || "";
+  if (!env.CABINET_API_SECRET || text.length > 10_000 || !/^[A-Za-z0-9_-]{16,64}$/.test(nonce)) return null;
+  if (!(Math.abs(Date.now() / 1000 - Number(timestamp)) <= 60)) return null;
+  let received;
+  try { received = base64UrlDecode(request.headers.get("X-Castro-Signature") || ""); } catch { return null; }
+  if (!constantTimeEqual(await hmac(env.CABINET_API_SECRET, `${timestamp}.bot:${nonce}.${text}`), received)) return null;
+  try { return JSON.parse(text); } catch { return null; }
 };
 
 // ---- CASTRO: Empire — доступ лише учасникам (поки гра в кабінеті) ----
@@ -439,6 +455,13 @@ export default {
     if (url.pathname.startsWith("/live/")) return handleLive(request, env, url, { getSession, callCabinet, json });
     if (url.pathname.startsWith("/contracts/")) return handleContracts(request, env, url, { getSession, callCabinet, json });
     if (url.pathname.startsWith("/board/")) return handleBoard(request, env, url, { getSession, callCabinet, json });
+
+    if (request.method === "POST" && url.pathname === "/cash/bot") {
+      const body = await signedBotBody(request, env);
+      if (!body) return json(request, env, { ok: false, error: "unauthorized" }, 401);
+      const { status, data } = await cashBotReview(env, body);
+      return json(request, env, data, status);
+    }
 
     if (request.method === "GET" && url.pathname === "/cabinet/state") {
       const session = await getSession(request, env);

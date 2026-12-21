@@ -73,12 +73,13 @@ const statusPill = (s) => `<span class="sf-st sf-st--${s.key}"><i aria-hidden="t
 // ---------- рендер ----------
 function draw() {
   if (!D) return;
-  const tabs = [["overview", "Огляд"], ["staff", "Штат"], ["activity", "Активність"], ["manage", "Керування"], ["log", "Журнал"]];
+  const tabs = [["overview", "Огляд"], ["staff", "Штат"], ["activity", "Активність"], ["manage", "Керування"], ["cash", `Каса${D.cash?.pending ? ` · ${D.cash.pending}` : ""}`], ["log", "Журнал"]];
   root.innerHTML = `
     <div class="cb-kinds sf-tabs" role="tablist">${tabs.map(([k, n]) => `<button class="${tab === k ? "is-on" : ""}" data-stab="${k}" role="tab" aria-selected="${tab === k}">${n}</button>`).join("")}
       <span class="sf-upd">Оновлено ${new Date(D.server_time).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })} <button class="sf-link" data-sact="reload">↻</button></span></div>
-    ${tab === "overview" ? overview() : tab === "staff" ? staff() : tab === "activity" ? activity() : tab === "manage" ? manageTab() : logTab()}`;
+    ${tab === "overview" ? overview() : tab === "staff" ? staff() : tab === "activity" ? activity() : tab === "manage" ? manageTab() : tab === "cash" ? `<div id="sfCash"><div class="ct-empty">Завантаження заявок…</div></div>` : logTab()}`;
   drawDrawer();
+  if (tab === "cash") import("./cash.js?v=20261221a").then((m) => m.mountQueue(document.getElementById("sfCash"), () => { logs = null; fetchStaff().then((d) => { D = d; }).catch(() => {}); }));   // заявки на поповнення / вивід
   if (tab === "manage") import("./board.js?v=20261222f").then((m) => { m.mountMapAccess(document.getElementById("sfMapAccess"), D.ranks); m.mountPoints(document.getElementById("sfPoints")); });   // точки на карті
 }
 
@@ -344,6 +345,7 @@ function manageTab() {
 const LOG = {
   balance: ["💵", "Баланс"], rank: ["🎖️", "Звання"], dept: ["🏷️", "Відділ"], rates: ["🤝", "Ставки за запрошення"], invite_pay: ["🎁", "Виплата за запрошення"],
   shop_deliver: ["📦", "Магазин: видано"], shop_cancel: ["↩️", "Магазин: скасовано"], shop_item: ["🛍️", "Магазин: товар"],
+  cash: ["🏦", "Каса"],
 };
 function logText(l) {
   const d = l.details || {};
@@ -354,6 +356,7 @@ function logText(l) {
   if (l.action === "shop_cancel") return `${d.title || ""} · повернуто ${money(d.total)}${d.reason ? ` · ${d.reason}` : ""}`;
   if (l.action === "shop_item") return d.deleted ? `«${d.title}» видалено` : d.created ? `Новий: «${d.title}» за ${money(d.price)}`
     : `«${d.title}»: ` + Object.entries(d.diff || {}).map(([k, [a, b]]) => `${{ title: "назва", price: "ціна", stock: "залишок", limit: "ліміт", active: "показ" }[k] || k} ${k === "price" ? money(a) : a ?? "∞"} → ${k === "price" ? money(b) : b ?? "∞"}`).join(", ");
+  if (l.action === "cash") return `${d.kind === "deposit" ? "Поповнення +" : "Вивід −"}${money(d.amount)} · ${d.status === "accepted" ? "підтверджено" : "відхилено"}`;
   if (l.action === "rates") return (d.changes || []).map((c) => `${D?.departments[c.dept]?.name || c.dept}: ${money(c.before)} → ${money(c.after)}`).join(", ");
   return "";
 }
@@ -379,7 +382,7 @@ async function loadLogs(more) {
 }
 
 // ---------- Картка учасника ----------
-const KIND = { contract: "Контракт", invite: "Запрошення", manual: "Вручну", shop: "Магазин", gift: "Подарунок", roulette: "Рулетка", duel: "Дуель" };
+const KIND = { contract: "Контракт", invite: "Запрошення", manual: "Вручну", shop: "Магазин", gift: "Подарунок", roulette: "Рулетка", duel: "Дуель", cash: "Каса" };
 function drawer(m) {
   if (!m) return "";
   const lim = D.inactive_days || 7, s = statusOf(m, lim);

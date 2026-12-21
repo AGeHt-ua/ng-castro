@@ -8,6 +8,7 @@ import { createShopApi } from "../cabinet/shop-core.js";
 import { d1ContractsStore } from "../workers/auth/src/contracts.js";
 import { d1ShopStore } from "../workers/auth/src/shop.js";
 import * as Empire from "../workers/auth/src/empire.js";
+import { handleCash, cashBotReview } from "../workers/auth/src/cash.js";
 
 // Мінімальний D1: prepare().bind().first/all/run і batch.
 function d1() {
@@ -324,4 +325,32 @@ test("дуель: ставки блокуються, переможець отр
   assert.deepEqual([await bal(a), await bal(b), await bal(c)], [1360, 100, 100]);
   // загалом гроші не зʼявились нізвідки: було 1600, зникла лише комісія 40
   assert.equal((await bal(a)) + (await bal(b)) + (await bal(c)), 1600 - 40);
+});
+
+test("каса: гроші рухаються лише після підтвердження, один раз, і вивід — не більше, ніж є", async () => {
+  const env = { GAME_DB: d1() }, bot = async () => ({ status: 200, data: { ok: true } });
+  const cash = (m, p, b, u) => handleCash(env, m, "/contracts/cash/" + p, b, u, bot);
+  const store = d1ContractsStore(env.GAME_DB), bal = async () => (await store.wallet(member.id)).balance;
+  // поповнення: без скріншота не приймається; до підтвердження рахунок не міняється
+  assert.equal((await cash("POST", "request", { kind: "deposit", amount: 500 }, member)).data.error, "shot_required");
+  const dep = (await cash("POST", "request", { kind: "deposit", amount: 500, shot: "a".repeat(20) }, member)).data.id;
+  assert.equal(await bal(), 0);
+  assert.equal((await cash("POST", "review", { id: dep, accept: true }, member)).status, 403);
+  assert.equal((await cash("GET", "state", null, lead)).data.queue.length, 1);
+  const two = await Promise.all([cash("POST", "review", { id: dep, accept: true }, lead), cash("POST", "review", { id: dep, accept: true }, lead2)]);
+  assert.deepEqual([two.map((r) => r.status).sort(), await bal()], [[200, 409], 500]);
+  // вивід: не більше за рахунок, разом з уже поданими заявками
+  assert.equal((await cash("POST", "request", { kind: "withdraw", amount: 600 }, member)).data.error, "insufficient");
+  const out = (await cash("POST", "request", { kind: "withdraw", amount: 400 }, member)).data.id;
+  assert.equal((await cash("POST", "request", { kind: "withdraw", amount: 200 }, member)).data.error, "insufficient");
+  assert.equal(await bal(), 500);
+  // поки заявка чекала, гроші витратили — підтвердити не можна, відхилити можна; рахунок не чіпаємо
+  await store.credit([{ userId: member.id, userName: "Member", amount: -300, kind: "shop", ref: "spent" }]);
+  assert.equal((await cash("POST", "review", { id: out, accept: true }, lead)).data.error, "insufficient");
+  assert.equal((await cash("POST", "review", { id: out, accept: false }, lead)).status, 200);
+  assert.equal(await bal(), 200);
+  // кнопка в Discord (бот) — той самий шлях
+  const out2 = (await cash("POST", "request", { kind: "withdraw", amount: 200 }, member)).data.id;
+  const viaBot = { id: out2, accept: true, reviewer_id: lead.id, reviewer_name: "Lead" };
+  assert.deepEqual([(await cashBotReview(env, viaBot)).status, (await cashBotReview(env, viaBot)).data.error, await bal()], [200, "already_reviewed", 0]);
 });

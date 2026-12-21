@@ -6,6 +6,7 @@ import { shopApi } from "./shop.js";
 import { rouletteApi } from "./roulette.js";
 import { duelApi } from "./duel.js";
 import { memberInfo } from "./live.js";
+import { handleCash, cashPending } from "./cash.js";
 
 const parse = (t, d) => { try { return JSON.parse(t); } catch { return d; } };
 const MEMBERS_TTL_MS = 10 * 60 * 1000;
@@ -135,6 +136,7 @@ async function getSetting(db, key, fallback) {
 const setSetting = (db, key, value) => db.prepare("INSERT INTO mg_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(key, JSON.stringify(value)).run();
 const addLog = (db, actor, action, target, details) => db.prepare("INSERT INTO mg_log (ts, actor_id, actor_name, action, target_id, target_name, details) VALUES (?, ?, ?, ?, ?, ?, ?)")
   .bind(Date.now(), String(actor.id), String(actor.name || "").slice(0, 60), action, String(target?.id || ""), String(target?.name || "").slice(0, 60), JSON.stringify(details || {})).run();
+export const mgLog = async (db, actor, action, target, details) => { await ensureMg(db); await addLog(db, actor, action, target, details); };
 const logRow = (r) => ({ id: r.id, ts: r.ts, actor: { id: r.actor_id, name: r.actor_name }, action: r.action, target: { id: r.target_id, name: r.target_name }, details: parse(r.details, {}) });
 
 // "17.04.2026" → мс опівночі (UTC; для порівняння з датою вмикання ставки достатньо)
@@ -197,7 +199,7 @@ async function staffPanel(env, userId, callCabinet) {
     const n = (k) => Number(w[k]) || 0;
     return { ...m, money: { balance: n("balance"), total: n("total"), d30: n("d30"), contract: n("contract"), invite: n("invite"), manual: n("manual"), shop: n("shop") }, reports30: reports.get(String(m.id)) || 0 };
   });
-  return { status: 200, data: { ...bot, members, rates, reports: { pending: Number(pending?.n) || 0 }, paid: { total: Number(paid?.total) || 0, d30: Number(paid?.d30) || 0 } } };
+  return { status: 200, data: { ...bot, members, rates, reports: { pending: Number(pending?.n) || 0 }, cash: { pending: await cashPending(db) }, paid: { total: Number(paid?.total) || 0, d30: Number(paid?.d30) || 0 } } };
 }
 
 // Деталі учасника для картки: рух по рахунку, журнал дій щодо нього, звіти за весь час.
@@ -327,6 +329,12 @@ export async function handleContracts(request, env, url, h) {
       onLog: async (actor, action, target, details) => { await ensureMg(env.GAME_DB); await addLog(env.GAME_DB, actor, action, target, details); },
     });
     const { status, data } = await handle(request.method, url.pathname, body, user);
+    return h.json(request, env, data, status);
+  }
+  // каса: заявки на поповнення / вивід рахунку, підтвердження керівництвом
+  if (url.pathname.startsWith("/contracts/cash/")) {
+    const user = { id: userId, name: session.user.name || session.user.username || "Discord", lead: info.lead };
+    const { status, data } = await handleCash(env, request.method, url.pathname, body, user, h.callCabinet);
     return h.json(request, env, data, status);
   }
   if (url.pathname === "/contracts/staff" || url.pathname.startsWith("/contracts/staff/") || url.pathname.startsWith("/contracts/manage")) {
