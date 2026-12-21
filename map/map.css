@@ -59,3 +59,5 @@
 /* центр кружечка — рівно на координаті: підпис висить під ним і не зсуває точку */
 .map__spot.pt .map__label{position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:3px}
 .map__dot.has-icon{display:grid; place-items:center; font-size:15px; line-height:1; background:rgba(8,8,11,.88)}
+.map__shape.zn{fill:color-mix(in srgb, var(--fill, #e0182d) 20%, transparent); stroke:var(--fill, #e0182d)}
+.map__shape.zn:hover{fill:color-mix(in srgb, var(--fill, #e0182d) 32%, transparent)}

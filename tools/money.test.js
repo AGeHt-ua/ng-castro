@@ -124,6 +124,21 @@ test("дошка: пише лише керівництво, закріплене
   assert.equal(data.posts[1].text, "a\n\nb");
   assert.equal(data.birthdays[0].inDays, 1);
   assert.equal((await api("POST", "/board/delete", { id: data.posts[0].id }, member)).status, 403);
+  // закрита карта: редагують керівництво і звання від minRank; зона — щонайменше 3 вершини
+  const sgt = { id: "30", name: "Сержант", lead: false, rank: 3 };
+  const zone = { kind: "zone", name: "Наша зона", shape: [[0, 0], [100, 0], [100, 100]] };
+  assert.equal((await api("POST", "/board/map/item", { item: zone }, sgt)).status, 403);          // minRank 0 — лише керівництво
+  assert.equal((await api("POST", "/board/map/access", { minRank: 3 }, sgt)).status, 403);
+  await api("POST", "/board/map/access", { minRank: 3 }, lead);
+  assert.equal((await api("POST", "/board/map/item", { item: zone }, { ...sgt, rank: 2 })).status, 403);
+  assert.equal((await api("POST", "/board/map/item", { item: { ...zone, shape: [[0, 0], [1, 1]] } }, sgt)).data.error, "bad_shape");
+  const z = (await api("POST", "/board/map/item", { item: zone }, sgt)).data.item;
+  assert.equal(z.color, "#e0182d");
+  await api("POST", "/board/map/item", { item: { kind: "point", name: "Схрон", X: 5, Y: 6, icon: "📦" } }, lead);
+  const seen = (await api("GET", "/board/map", null, member)).data;
+  assert.deepEqual([seen.items.map((i) => i.kind).join(), seen.canEdit, seen.minRank], ["zone,point", false, 3]);
+  assert.equal((await api("POST", "/board/map/delete", { id: z.id }, member)).status, 403);
+  assert.equal((await api("POST", "/board/map/delete", { id: z.id }, sgt)).data.items.length, 1);
   // точки карти: тільки керівництво, координати в межах карти, правка не плодить дублікати
   assert.equal((await api("POST", "/board/point", { point: { name: "Склад", X: 10, Y: 20 } }, member)).status, 403);
   assert.equal((await api("POST", "/board/point", { point: { name: "Склад", X: 99999, Y: 20 } }, lead)).data.error, "bad_coords");

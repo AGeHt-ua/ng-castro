@@ -2,6 +2,8 @@
 //   GET  /board/state   → { ok, me, tags, gift, posts, birthdays }
 //   POST /board/post    { post: { id?, title, text, tag, pinned } }   — керівництво; нове оголошення бот дублює в Discord → { discord: true|false }
 //   POST /board/delete  { id }                                         — керівництво
+//   GET  /board/map → { ok, items, minRank, canEdit }; POST /board/map/item { item }, /board/map/delete { id } — керівництво і звання від minRank;
+//   POST /board/map/access { minRank } — керівництво. Закрита карта сімʼї (кабінет → «Карта»).
 //   GET  /board/points  → { ok, points }                               — відкрито всім: точки на карті сторінки «Сімʼя»
 //   POST /board/point   { point: { id?, name, note, X, Y } }, POST /board/point/delete { id }   — керівництво
 // Правила — у спільному ядрі cabinet/board-core.js. Оголошення лежать у D1 (bd_posts), таблиці створюються самі.
@@ -41,6 +43,15 @@ export function d1BoardStore(db) {
       await ensure(db);
       const list = parse((await db.prepare("SELECT value FROM bd_meta WHERE key = 'map_points'").first())?.value, []);
       return Array.isArray(list) ? list : [];
+    },
+    async getMap() {
+      await ensure(db);
+      const m = parse((await db.prepare("SELECT value FROM bd_meta WHERE key = 'family_map'").first())?.value, null);
+      return { minRank: Number(m?.minRank) || 0, items: Array.isArray(m?.items) ? m.items : [] };
+    },
+    async setMap(m) {
+      await ensure(db);
+      await db.prepare("INSERT INTO bd_meta (key, value) VALUES ('family_map', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify(m)).run();
     },
     async setPoints(list) {
       await ensure(db);
@@ -94,6 +105,10 @@ export async function handleBoard(request, env, url, h) {
     cached = { db: env.GAME_DB, handle: createBoardApi(d1BoardStore(env.GAME_DB), { listMembers: () => familyMembers(env, h.callCabinet), today: () => todayKyiv() }) };
   }
   const user = { id: userId, name: session.user.name || session.user.username || "Discord", lead: info.lead };
+  // звання потрібне лише карті (хто може ставити точки); бот не відповів — звання 0, тобто без права редагувати
+  if (url.pathname.startsWith("/board/map")) {
+    user.rank = await h.callCabinet(env, "state", { user_id: userId }).then((r) => Number(r.data?.member?.rank?.level) || 0, () => 0);
+  }
   const { status, data } = await cached.handle(request.method, url.pathname, body, user);
   // нове оголошення (не правка) бот дублює в Discord-канал; не вийшло — запис на дошці лишається, сайт про це скаже
   if (status === 200 && url.pathname === "/board/post" && !data.post.editedAt) {

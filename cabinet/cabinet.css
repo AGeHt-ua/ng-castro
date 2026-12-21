@@ -1177,3 +1177,17 @@ html.sf-locked{ overflow:hidden; }
 .pt-icons{ display:flex; flex-wrap:wrap; gap:6px; }
 .pt-icons button{ width:34px; height:34px; display:grid; place-items:center; font-size:16px; line-height:1; background:rgba(255,255,255,.04); border:1px solid transparent; color:var(--c-dim); cursor:pointer; }
 .pt-icons button.is-on{ border-color:rgba(224,24,45,.7); background:rgba(224,24,45,.14); }
+.pt-form[hidden], .pt-form [hidden]{ display:none; }
+.pt-form [data-pt="point-only"], .pt-form [data-pt="zone-only"]{ display:grid; gap:10px; }
+.pt-kind{ margin:0; }
+.pt-kind button[disabled]{ opacity:.45; cursor:default; }
+.pt-colors{ display:flex; gap:8px; }
+.pt-colors button{ width:28px; height:28px; border-radius:50%; background:var(--c); border:2px solid transparent; outline:1px solid rgba(255,255,255,.18); cursor:pointer; }
+.pt-colors button.is-on{ border-color:#fff; }
+.pt-list button span{ min-width:0; display:grid; gap:2px; }
+.pt-list em{ font-style:normal; font-size:12px; color:var(--c-dim); }
+.pt-dot{ display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:7px; }
+.pt-access{ display:grid; gap:6px; max-width:420px; font-size:12px; color:var(--c-dim); }
+#fmap .pt-map{ height:560px; }
+#fmap .pt-list{ max-height:300px; }
+@media (max-width:900px){ #fmap .pt-map{ height:380px; } }

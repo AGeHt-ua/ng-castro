@@ -21,6 +21,12 @@ export const BOARD_POSTS_LIMIT = 30;
 // Точки сімʼї на карті (сторінка «Сімʼя»): ігрові координати X/Y у межах карти /map/.
 export const POINTS_LIMIT = 40;
 export const POINT_ICONS = ["🏠", "🏢", "📦", "💰", "🔫", "⚔️", "🚩", "🚗", "🚁", "⚓", "🎣", "🌿", "🏥", "🛠️", "⛽", "⭐"];
+// Закрита карта сімʼї (кабінет → «Карта»): точки й зони, бачать лише члени сімʼї.
+// Додавати й правити можуть керівництво і всі зі званням від minRank (0 — лише керівництво); minRank задає керівництво.
+export const MAP_ITEMS_LIMIT = 100;
+export const ZONE_POINTS_LIMIT = 120;
+export const ZONE_COLORS = ["#e0182d", "#f2b84b", "#3ddc8a", "#6aa5ff", "#b98cff", "#c9ccd4"];
+export const canEditMap = (u, minRank) => !!u.lead || (minRank > 0 && Number(u.rank) >= minRank);
 const coord = (v, min, max) => { const n = v === "" || v == null ? NaN : Math.round(Number(v)); return n >= min && n <= max ? n : fail(400, "bad_coords"); };
 
 const leap = (y) => y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
@@ -49,6 +55,7 @@ export function upcomingBirthdays(members, today) {
 /**
  * store (async): listPosts(limit) → [post] (закріплені першими, далі новіші); getPost(id); putPost(post); delPost(id)
  * getPoints() → [point]; setPoints([point]) — точки карти одним списком
+ * getMap() → { minRank, items }; setMap(m) — закрита карта сімʼї одним записом
  * opts.listMembers() → [{ id, name, avatar, birth_date }]; opts.today() → { y, m, d } за Києвом
  */
 export function createBoardApi(store, opts = {}) {
@@ -105,6 +112,49 @@ export function createBoardApi(store, opts = {}) {
       const points = (await store.getPoints()).filter((p) => p.id !== b.id);
       await store.setPoints(points);
       return { points };
+    },
+
+    "GET /board/map": async (u) => {
+      const m = await store.getMap();
+      return { items: m.items, minRank: m.minRank, canEdit: canEditMap(u, m.minRank), me: { id: u.id, lead: !!u.lead }, icons: POINT_ICONS, colors: ZONE_COLORS };
+    },
+
+    "POST /board/map/item": async (u, b) => {
+      const m = await store.getMap();
+      if (!canEditMap(u, m.minRank)) fail(403, "forbidden");
+      const x = b?.item || {};
+      const i = idOk(x.id) ? m.items.findIndex((p) => p.id === x.id) : -1;
+      if (i < 0 && m.items.length >= MAP_ITEMS_LIMIT) fail(400, "points_limit");
+      const prev = m.items[i];
+      const base = { id: prev?.id || newId(), name: line(x.name, 40) || fail(400, "name_required"), note: line(x.note, 120), byId: prev?.byId || u.id, byName: prev?.byName || line(u.name, 60) };
+      let item;
+      if ((prev?.kind || x.kind) === "zone") {
+        const shape = Array.isArray(x.shape) ? x.shape : [];
+        if (shape.length < 3 || shape.length > ZONE_POINTS_LIMIT) fail(400, "bad_shape");
+        item = { ...base, kind: "zone", color: ZONE_COLORS.includes(x.color) ? x.color : ZONE_COLORS[0], shape: shape.map((p) => [coord(p?.[0], -4000, 4000), coord(p?.[1], -4000, 8000)]) };
+      } else {
+        item = { ...base, kind: "point", icon: POINT_ICONS.includes(x.icon) ? x.icon : "", X: coord(x.X, -4000, 4000), Y: coord(x.Y, -4000, 8000) };
+      }
+      if (i < 0) m.items.push(item); else m.items[i] = item;
+      await store.setMap(m);
+      return { item, items: m.items };
+    },
+
+    "POST /board/map/delete": async (u, b) => {
+      const m = await store.getMap();
+      if (!canEditMap(u, m.minRank)) fail(403, "forbidden");
+      if (!idOk(b?.id)) fail(400, "bad_request");
+      m.items = m.items.filter((p) => p.id !== b.id);
+      await store.setMap(m);
+      return { items: m.items };
+    },
+
+    "POST /board/map/access": async (u, b) => {
+      needLead(u);
+      const m = await store.getMap();
+      m.minRank = coord(b?.minRank, 0, 50);
+      await store.setMap(m);
+      return { minRank: m.minRank };
     },
 
     "POST /board/delete": async (u, b) => {
