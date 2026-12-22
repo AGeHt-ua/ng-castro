@@ -6,7 +6,7 @@
 import { createDuelApi, DUEL_MAX_BET, DUEL_FEE_PCT, DUEL_CHAMBERS, DUEL_TURN_MS, DUEL_SPINS } from "/cabinet/duel-core.js?v=20261221g";
 
 const API = "https://auth.family-castro.com";
-const SCENE = "/cabinet/game/minigames/duel-scene.js?v=20261221x";
+const SCENE = "/cabinet/game/minigames/duel-scene.js?v=20261222b";
 const isDemo = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get("demo");
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -150,7 +150,7 @@ function build() {
   dlg.setAttribute("aria-labelledby", "dlTitle");
   dlg.innerHTML = `
     <div class="rl__box">
-      <header class="rl__head"><h3 id="dlTitle">Дуель</h3><button type="button" class="rl__close" data-close aria-label="Закрити">✕</button></header>
+      <header class="rl__head"><h3 id="dlTitle">Дуель</h3><span class="rl__btns"><button type="button" class="rl__close" data-full aria-label="На весь екран"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button type="button" class="rl__close" data-close aria-label="Закрити">✕</button></span></header>
       <div class="dl__stage" data-stage hidden>
         <canvas data-canvas aria-hidden="true"></canvas>
         <span class="dl__name dl__name--a" data-name="0"></span><span class="dl__name dl__name--b" data-name="1"></span>

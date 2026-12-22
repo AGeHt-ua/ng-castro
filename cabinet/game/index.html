@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" href="/assets/logo.png">
   <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/anton-latin.woff2" crossorigin>
   <style>@font-face{ font-family:Anton; font-weight:400; font-display:swap; src:url(/assets/fonts/anton-latin.woff2) format("woff2"); }</style>
-  <link rel="stylesheet" href="/cabinet/game/game.css?v=20261221s">
+  <link rel="stylesheet" href="/cabinet/game/game.css?v=20261222a">
   <script type="importmap">
     {
       "imports": {
@@ -47,6 +47,7 @@
     <div class="gx-me">
       <div class="gx-rank"><small>Ранг</small><b id="rank">Новачок</b><i><span id="rankBar"></span></i></div>
       <img id="meAvatar" alt="">
+      <button type="button" class="mg__x" data-full aria-label="На весь екран"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     </div>
   </header>
 
@@ -145,6 +146,7 @@
 
   <div class="gx-toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/cabinet/game/game.js?v=20261117f"></script>
+  <script type="module" src="/cabinet/game/fullscreen.js?v=1"></script>
+  <script type="module" src="/cabinet/game/game.js?v=20261222a"></script>
 </body>
 </html>

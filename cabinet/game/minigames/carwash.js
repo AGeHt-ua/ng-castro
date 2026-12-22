@@ -76,6 +76,7 @@ export function playCarWash({ practice = false, onStart } = {}) {
         <div class="mg__title"><small>${practice ? "Тренування" : "Підміна мийника"}</small><b>🧽 Автомийка «Блиск»</b></div>
         <div class="mg__meter"><span>Чистота</span><b data-clean>0%</b><i><span data-clean-bar></span></i></div>
         <div class="mg__timer" data-timer>${TIME_LIMIT}</div>
+        <button type="button" class="mg__x" data-full aria-label="На весь екран"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         <button class="mg__x" type="button" data-cancel aria-label="Вийти">✕</button>
       </header>
       <div class="mg__tools">

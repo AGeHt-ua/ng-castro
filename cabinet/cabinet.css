@@ -1361,3 +1361,31 @@ html.sf-locked{ overflow:hidden; }
 .dl__chambers i::before{ content:"?"; }
 .dl__chambers i.is-empty{ border-color:var(--cb-line); opacity:.45; } .dl__chambers i.is-empty::before{ content:""; }
 .dl__respin{ padding:10px 18px; font-size:12px; }
+/* ігри на весь екран (game/fullscreen.js) */
+.rl__btns{ display:flex; gap:8px; }
+.rl__btns .rl__close{ display:grid; place-items:center; }
+.rl.is-full{ width:100vw; height:100dvh; max-width:none; max-height:none; border:0; }
+.rl.is-full .rl__box{ box-sizing:border-box; width:100%; height:100%; padding-inline:max(24px, calc(50% - 480px)); align-content:safe center; overflow:auto; background:#101013; }
+@media (min-width:1000px) and (min-height:860px){ .rl.is-full .rl__stage{ zoom:1.5; } }
+/* дуель: 3D на весь екран, підписи й кнопки поверх */
+.dl.is-full .rl__box:has(.dl__stage:not([hidden])){ position:relative; padding:0; overflow:hidden; }
+.dl.is-full .rl__box:has(.dl__stage:not([hidden])) .rl__head{ position:absolute; z-index:4; top:12px; right:12px; }
+.dl.is-full .rl__box:has(.dl__stage:not([hidden])) h3{ display:none; }
+.dl.is-full .rl__close{ background:rgba(0,0,0,.6); }
+.dl.is-full .dl__stage{ position:absolute; inset:0; align-content:end; padding:0 16px 20px; }
+.dl.is-full .dl__stage canvas{ position:absolute; inset:0; height:100%; aspect-ratio:auto; border:0; }
+.dl.is-full .dl__stage::after, .dl.is-full .dl__matches{ inset:0; aspect-ratio:auto; }
+.dl.is-full .dl__stage > :is(.dl__cap, .dl__drum, .dl__trigger, .dl__respin, .dl__stagebtns){ position:relative; z-index:3; }
+.dl.is-full .dl__name{ z-index:3; } .dl.is-full .dl__name--b{ right:112px; }
+.dl.is-full .dl__cap{ min-height:0; padding:8px 14px; background:rgba(0,0,0,.6); }
+.dl.is-full .dl__drum{ padding:10px 16px; background:rgba(0,0,0,.6); }
+.dl.is-full .dl__name{ max-width:32%; }
+html:has(dialog.is-full[open]){ overflow:hidden; }
+@media (min-width:860px){
+  .dl.is-full .dl__stage{ display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:12px; }
+  .dl.is-full .dl__cap{ flex:0 0 100%; box-sizing:border-box; padding:0 280px; background:none; text-shadow:0 1px 6px #000, 0 0 2px #000; }
+  .dl.is-full .dl__stage > .dl__stagebtns{ position:absolute; left:20px; bottom:20px; }
+  .dl.is-full .dl__stage > .dl__drum{ position:absolute; right:20px; bottom:20px; max-width:250px; }
+  .dl.is-full .dl__stage > .dl__stagebtns{ flex-direction:column; }
+  .dl.is-full .dl__respin{ background:rgba(0,0,0,.6); }
+}

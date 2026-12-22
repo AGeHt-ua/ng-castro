@@ -7,11 +7,11 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 // Моделі: чоловік у костюмі (скелет без анімацій, у T-позі — позу ставимо самі), револьвер Colt SAA (текстури стиснуті з оригіналу)
 // і дівчина Red Techwear Girl (автор FERUL, CGTrader): оригінал без скелета — полегшено, скелет із тими самими назвами кісток додано скриптом.
-const MODELS = ["/assets/models/Action_suit_model_man.glb?v=1", "/assets/models/colt_saa.glb?v=1", "/assets/models/red_techwear_girl.glb?v=2"];
+const MODELS = ["/assets/models/Action_suit_model_man.glb?v=1", "/assets/models/colt_saa.glb?v=1", "/assets/models/red_techwear_girl.glb?v=3"];
 let modelPromise = null;
 const loadModels = () => (modelPromise ||= Promise.all(MODELS.map((u) => new GLTFLoader().loadAsync(u))).catch((e) => { modelPromise = null; throw e; }));
 
-const TABLE_Y = 1.02, SEAT_X = 0.95;
+const TABLE_Y = 1.02, SEAT_X = [0.88, 0.8];                                               // дівчина стоїть ближче: руки коротші
 const ease = (k) => k * k * (3 - 2 * k);
 const clamp = (x, a = -1, b = 1) => Math.min(b, Math.max(a, x));
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...o });
@@ -35,6 +35,7 @@ function makeCartridge() {
   g.add(new THREE.Mesh(turn(new THREE.CylinderGeometry(0.005, 0.0028, 0.009, 14), -0.0345), std(0x6f6f76, { metalness: 0.6, roughness: 0.5 })));
   return g;
 }
+const GUN_SCALE = 0.85, GRIP_AT = new THREE.Vector3(0, -0.008, -0.084), MUZZLE = new THREE.Vector3(0, 0.064, 0.205), GRIP_TILT = 0.28;   // центр руківʼя, зріз ствола й нахил руківʼя в моделі
 const CHAMBER_R = 0.0118, CHAMBER_Z = 0.0224, GATE_ANGLE = -Math.PI / 6, STEP = Math.PI / 3;   // камори барабана цієї моделі; під дверцятами — нижня права
 
 // Звук без файлів: шум через фільтри (клацання, постріл, тріскачка барабана, падіння).
@@ -92,29 +93,55 @@ function aimElbow(arm, pole) {
   if (e.lengthSq() < 1e-8 || p.lengthSq() < 1e-8) return;
   rotateWorld(upper, n, Math.atan2(_ax.crossVectors(e, p).dot(n), e.dot(p)));
 }
-// Рука зі скелета в T-позі: запамʼятовуємо, куди в кисті дивляться пальці, тил долоні й великий палець, щоб потім ставити кисть як треба.
-function makeArm(bone, h, grip) {
-  const bones = ["Shoulder", "Arm", "ForeArm", "Hand"].map((n) => bone(h + n)), hand = bones[3], out = h === "Right" ? -1 : 1;
-  const f0 = bone(h + "HandMiddle1").getWorldPosition(new THREE.Vector3()).sub(hand.getWorldPosition(new THREE.Vector3())).normalize();
-  const b0 = new THREE.Vector3(0, 1, 0).addScaledVector(f0, -f0.y).normalize(), t0 = new THREE.Vector3().crossVectors(f0, b0), sgn = t0.z > 0 ? 1 : -1;
-  const m0inv = new THREE.Matrix4().makeBasis(f0, b0, t0.multiplyScalar(sgn)).transpose(), q0 = hand.getWorldQuaternion(new THREE.Quaternion());
-  // у який бік гнуться пальці: пробуємо зігнути й дивимось, чи кінчик пішов до долоні (у T-позі — вниз)
-  const m1 = bone(h + "HandMiddle1"), tip = bone(h + "HandMiddle3"), y0 = tip.getWorldPosition(new THREE.Vector3()).y;
-  m1.rotateX(0.5); m1.updateMatrixWorld(true);
-  const bend = tip.getWorldPosition(new THREE.Vector3()).y < y0 ? 1 : -1;
-  m1.rotateX(-0.5); m1.updateMatrixWorld(true);
-  rotateWorld(bones[0], new THREE.Vector3(0, 0, 1), -out * 0.14);                                        // ключиця трохи вниз — плече не «ламається»
-  const fingers = ["Index", "Middle", "Ring", "Pinky"].flatMap((n) => [1, 2, 3].map((j) => bone(h + "Hand" + n + j))).map((b) => ({ b, q: b.quaternion.clone() }));
-  return { bones, chain: bones.slice(1), hand, base: bones.map((b) => b.quaternion.clone()), out, sgn, m0inv, q0, fingers, bend, grip, curl: 0.3, cur: null };
+// Кістка + її осі: turn(кут, …) повертає її від вихідної пози довкола осей персонажа (T-поза, обличчям у +Z), хоч як повернуті власні осі кістки.
+function joint(bone, ...axes) {
+  const base = bone.quaternion.clone(), inv = bone.getWorldQuaternion(new THREE.Quaternion()).invert(), local = axes.map((a) => a.clone().applyQuaternion(inv));
+  return { bone, base, turn(...angles) { bone.quaternion.copy(base); angles.forEach((a, i) => bone.quaternion.multiply(_q.setFromAxisAngle(local[i], a))); } };
 }
-const _m = new THREE.Matrix4(), _b1 = new THREE.Vector3(), _hq = new THREE.Quaternion(), _cq = new THREE.Quaternion();
-// Поставити кисть: пальці вздовж f, великий палець у бік t (світові осі); поворот згладжується між кадрами.
-function orientHand(arm, f, t, k) {
+const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
+
+// Згини трьох суглобів кожного пальця: розслаблена кисть, розкрита (тягнеться по револьвер), хват руківʼя (вказівний — на гачку).
+const FINGERS = ["Index", "Middle", "Ring", "Pinky"];
+const RELAX = [[0.2, 0.35, 0.2], [0.28, 0.42, 0.25], [0.36, 0.48, 0.28], [0.42, 0.5, 0.3]];
+const OPEN = [[0.1, 0.25, 0.15], [0.15, 0.3, 0.2], [0.2, 0.32, 0.2], [0.22, 0.35, 0.2]];
+const GRIP = [[0.5, 0.75, 0.35], [1.2, 1.35, 0.7], [1.25, 1.35, 0.7], [1.3, 1.3, 0.7]];
+const THUMB = [[0.1, 0.1], [0, 0.1], [0.75, 0.45]];                                          // [до долоні, вздовж пальців]: спокій, розкрита, хват
+
+// Рука зі скелета в T-позі: запамʼятовуємо, куди в кисті дивляться пальці, тил долоні й великий палець, щоб потім ставити кисть як треба.
+function makeArm(bone, h) {
+  const bones = ["Shoulder", "Arm", "ForeArm", "Hand"].map((n) => bone(h + n)), hand = bones[3], out = h === "Right" ? -1 : 1, at = (b) => b.getWorldPosition(new THREE.Vector3());
+  const f0 = at(bone(h + "HandMiddle1")).sub(at(hand)), palm = f0.length(); f0.normalize();
+  const b0 = new THREE.Vector3(0, 1, 0).addScaledVector(f0, -f0.y).normalize(), t0 = new THREE.Vector3().crossVectors(f0, b0), sgn = t0.z > 0 ? 1 : -1;
+  t0.multiplyScalar(sgn);
+  const m0inv = new THREE.Matrix4().makeBasis(f0, b0, t0).transpose(), q0 = hand.getWorldQuaternion(new THREE.Quaternion());
+  const curlAxis = new THREE.Vector3().crossVectors(b0, f0), oppose = new THREE.Vector3().crossVectors(b0, t0), along = new THREE.Vector3().crossVectors(t0, f0);
+  const fingers = FINGERS.map((n) => [1, 2, 3].map((j) => joint(bone(h + "Hand" + n + j), curlAxis)));
+  const thumb = [1, 2, 3].map((j) => joint(bone(h + "HandThumb" + j), oppose, along));
+  const len = at(bones[1]).distanceTo(at(bones[2])) + at(bones[2]).distanceTo(at(hand));
+  rotateWorld(bones[0], AZ, -out * 0.14);                                                    // ключиця трохи вниз — плече не «ламається»
+  return { bones, chain: bones.slice(1), hand, base: bones.map((b) => b.quaternion.clone()), out, sgn, m0inv, q0, fingers, thumb, palm, len, trigger: 0 };
+}
+const _m = new THREE.Matrix4(), _b1 = new THREE.Vector3(), _hq = new THREE.Quaternion(), _n = new THREE.Vector3();
+// Поворот кисті у світі: пальці вздовж f, великий палець у бік t.
+function handQuat(arm, f, t, to) {
   _b1.crossVectors(t, f).multiplyScalar(arm.sgn);
-  _hq.setFromRotationMatrix(_m.makeBasis(f, _b1, t).multiply(arm.m0inv)).multiply(arm.q0);
-  arm.cur = arm.cur ? arm.cur.slerp(_hq, k) : _hq.clone();
-  arm.hand.quaternion.copy(arm.hand.parent.getWorldQuaternion(_pw).invert().multiply(arm.cur));
+  return to.setFromRotationMatrix(_m.makeBasis(f, _b1, t).multiply(arm.m0inv)).multiply(arm.q0);
+}
+// Поставити кисть; частину скручування бере на себе передпліччя — манжет повертається разом із кистю, запʼястя не перекручене.
+function setHand(arm, q) {
+  const fore = arm.chain[1];
+  _n.copy(arm.hand.getWorldPosition(_c)).sub(fore.getWorldPosition(_b)).normalize();
+  _hq.copy(q).multiply(arm.hand.getWorldQuaternion(_pw).invert());
+  let tw = 2 * Math.atan2(_hq.x * _n.x + _hq.y * _n.y + _hq.z * _n.z, _hq.w);
+  if (tw > Math.PI) tw -= 2 * Math.PI; else if (tw < -Math.PI) tw += 2 * Math.PI;
+  rotateWorld(fore, _n, tw * 0.6);
+  arm.hand.quaternion.copy(fore.getWorldQuaternion(_pw).invert().multiply(q));
   arm.hand.updateMatrixWorld(true);
+}
+function setFingers(arm, open, grip) {
+  const mix = (a, b, c) => { const v = a + (b - a) * open; return v + (c - v) * grip; };
+  arm.fingers.forEach((fg, i) => fg.forEach((x, j) => x.turn(mix(RELAX[i][j], OPEN[i][j], GRIP[i][j]) + (i ? 0 : arm.trigger * [0.05, 0.35, 0.15][j]))));
+  arm.thumb.forEach((x, j) => x.turn(mix(THUMB[0][0], THUMB[1][0], THUMB[2][0]) * [1, 0.35, 0.15][j], mix(THUMB[0][1], THUMB[1][1], THUMB[2][1]) * [0.6, 1, 1][j]));
 }
 
 // Сцена дуелі. Нею керує duel.js: spin(first, bullets) → aim(s) → [respin(s)] → shot(s, hit) … ; усі повертають проміс, що завершується разом із рухом.
@@ -133,6 +160,12 @@ export function createDuelScene(canvas, { me = -1 } = {}) {
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;   // відблиски на металі
   const camera = new THREE.PerspectiveCamera(34, w / h, 0.05, 40);
   const audio = makeAudio();
+  // вікно розгорнули на весь екран чи повернули телефон — підлаштовуємо картинку
+  const fit = new ResizeObserver(() => {
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    if (W && H) { renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); }
+  });
+  fit.observe(canvas);
 
   // світло: лампа над столом, слабке заповнення, червоний контур ззаду
   scene.add(new THREE.HemisphereLight(0x8a8fa8, 0x1a1410, 0.35));
@@ -155,27 +188,36 @@ export function createDuelScene(canvas, { me = -1 } = {}) {
   scene.add(mesh(new THREE.CylinderGeometry(0.006, 0.006, 2, 6), std(0x101013), 0, 3.9, 0.2));
 
   const gun = new THREE.Group();                                           // модель револьвера додається після завантаження
-  const REST = [new THREE.Vector3(-0.27, TABLE_Y + 0.032, 0.12), new THREE.Vector3(0.27, TABLE_Y + 0.032, 0.12)];   // де револьвер лежить перед кожним
-  const FLAT = [new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, Math.PI / 2)), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, Math.PI / 2))];
-  gun.position.set(0, TABLE_Y + 0.032, 0.12); gun.quaternion.copy(FLAT[0]);
+  const REST = [new THREE.Vector3(-0.36, TABLE_Y + 0.03, 0.14), new THREE.Vector3(0.39, TABLE_Y + 0.03, 0.14)];   // де револьвер лежить перед кожним
+  const FLAT = [new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, -Math.PI / 2)), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -Math.PI / 2, Math.PI / 2))];
+  gun.position.set(0, TABLE_Y + 0.03, 0.14); gun.quaternion.copy(FLAT[0]); gun.scale.setScalar(GUN_SCALE);
   scene.add(gun);
   const puffs = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: 0xb8b8c0, transparent: true, opacity: 0, depthWrite: false })); scene.add(m); return m; });
   const spark = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); scene.add(spark);
 
-  let stopped = false, raf = 0, tweens = [], last = 0, shake = 0, view = "side", fear = 0;
-  let insert = null, gunPose = null;                         // крупний план револьвера (зсув камери від барабана); поза револьвера в руці замість «у скроню»
-  const INSERT = new THREE.Vector3(0, 0.07, 0.36);
+  let stopped = false, raf = 0, tweens = [], last = 0, shake = 0, view = "side", fear = 0, gaze = 0;
+  let insert = null;                                         // крупний план револьвера: зсув камери від барабана
+  const INSERT = [new THREE.Vector3(0, 0.06, 0.33), new THREE.Vector3(0, 0.06, -0.33)];   // дверцята барабана — з правого боку револьвера, тож у гравця 1 дивимось з іншого боку
   // револьвер боком до камери, ствол уперед від гравця s і трохи вглиб — видно барабан і його тильний бік
   const pres = (s) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, s ? 1 : -1), THREE.Object3D.DEFAULT_UP, new THREE.Vector3(s ? -1 : 1, 0, 0)))
-    .premultiply(new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, s ? -0.55 : 0.55));
-  const grabs = [], ats = [];
-  const players = [], armK = [0, 0], goal = [new THREE.Vector3(), new THREE.Vector3()];
-  let holder = -1, tremble = 0;                              // у чиїй руці револьвер (-1 — на столі)
+    .premultiply(new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, s ? -0.45 : 0.45));
+  const players = [], armK = [0, 0];                         // armK: 0 — рука вільна, 1 — кисть на руківʼї
+  const hold = [0, 1].map(() => ({ p: new THREE.Vector3(), q: new THREE.Quaternion() }));   // поза револьвера, за яку тримається кисть гравця
+  let holder = -1, tremble = 0, move = null;                 // у чиїй руці револьвер (-1 — на столі); куди він зараз рухається
   const tween = (ms, fn) => new Promise((res) => tweens.push({ t0: performance.now(), ms, fn, res }));
   const wait = (ms) => tween(ms, () => {});
-  const mq = new THREE.Quaternion(), fwd = new THREE.Vector3(), up = new THREE.Vector3(), XA = new THREE.Vector3(1, 0, 0);
-  const tmp2 = new THREE.Vector3(), head = new THREE.Vector3(), handPos = new THREE.Vector3(), tmp = new THREE.Vector3(), look = new THREE.Matrix4(), aimQ = new THREE.Quaternion();
-  const temple = (s) => players[s].head.getWorldPosition(tmp).add(tmp2.set(...players[s].temple)).clone();   // запʼястя збоку від голови, дуло — за кілька сантиметрів від скроні
+  const mq = new THREE.Quaternion(), fwd = new THREE.Vector3(), up = new THREE.Vector3(), f = new THREE.Vector3(), t3 = new THREE.Vector3(), hq = new THREE.Quaternion(), iq = new THREE.Quaternion();
+  const handPos = new THREE.Vector3(), tmp = new THREE.Vector3(), look = new THREE.Matrix4(), wrist = new THREE.Vector3();
+  // Револьвер у руці їде від поточної пози до to() (ціль рахується щокадру — іде за головою); arc — вигин шляху, щоб не крізь обличчя.
+  const carry = (to, ms, arc = new THREE.Vector3()) => { const m = move = { p: gun.position.clone(), q: gun.quaternion.clone(), to, arc, k: 0 }; return tween(ms, (k) => { m.k = k; }); };
+  const flat = (s) => () => ({ p: REST[s], q: FLAT[s] });
+  // дуло біля скроні, трохи спереду й знизу: так зап'ястя не заламане
+  const atTemple = (s) => () => {
+    const x = s ? -1 : 1, dir = f.set(-x * 0.22, 0.42, -1).normalize(), q = new THREE.Quaternion().setFromRotationMatrix(look.lookAt(dir, tmp.set(0, 0, 0), THREE.Object3D.DEFAULT_UP));
+    const p = players[s].head.getWorldPosition(new THREE.Vector3()).add(tmp.set(...players[s].temple));
+    return { p: p.sub(tmp.copy(MUZZLE).multiplyScalar(GUN_SCALE).applyQuaternion(q)), q };
+  };
+  const atChest = (s) => () => ({ p: players[s].head.getWorldPosition(new THREE.Vector3()).add(tmp.set(s ? -0.3 : 0.36, -0.24, 0.16)), q: pres(s) });
 
   const WIDE = [new THREE.Vector3(0, 1.72, 3.5), new THREE.Vector3(0, 1.3, 0)];
   const far = (s) => { const x = s ? 0.75 : -0.75; return [new THREE.Vector3(x, 1.9, 5.3), new THREE.Vector3(x, 0.9, 0)]; };   // після пострілу — видно й того, хто впав
@@ -188,32 +230,46 @@ export function createDuelScene(canvas, { me = -1 } = {}) {
     tweens = tweens.filter((x) => { const k = Math.min(1, (t - x.t0) / x.ms); x.fn(ease(k), k); if (k >= 1) x.res(); return k < 1; });
     const sm = (rate) => 1 - Math.exp(-dt * rate);                            // згладжування за часом, а не за кадрами — однаково на повільних пристроях
     players.forEach((p, s) => {
-      p.spine.rotation.x = p.spineX + Math.sin(t / 1100 + s * 2) * 0.012;      // дихання
+      for (const n of Object.keys(p.goal)) p.pose[n] += (p.goal[n] - p.pose[n]) * sm(n === "roll" ? p.snap : 5);      // нахил тулуба й голови — плавно
+      const { lean, nod, roll, knee } = p.pose, breath = Math.sin(t / 1100 + s * 2) * 0.012, sway = Math.sin(t / 2300 + s * 3) * 0.012;
+      p.spine.forEach((x) => x.turn(lean / 3 + breath / 2, sway));
+      p.head_.turn(nod - lean * 0.5, roll - sway * 2);
+      p.legs.forEach(([up1, low, foot], i) => { const a = knee * (i ? 0.8 : 1); up1.turn(-a); low.turn(a * 2); foot.turn(-a); });
       p.root.updateMatrixWorld(true);
+    });
+    if (holder >= 0 && move) {                                                          // револьвер у руці
+      const g = move.to(), k = move.k, bow = Math.sin(Math.PI * k), j = tremble * 0.0022;
+      gun.position.lerpVectors(move.p, g.p, k).addScaledVector(move.arc, bow); gun.quaternion.slerpQuaternions(move.q, g.q, k);
+      gun.position.x += Math.sin(t / 31) * j; gun.position.y += Math.sin(t / 27) * j * 1.6;
+    }
+    gun.updateMatrixWorld(true);
+    players.forEach((p, s) => {
       p.model.getWorldQuaternion(mq);
       const local = (v, x, y, z) => v.set(x, y, z).applyQuaternion(mq);       // напрямок «відносно персонажа» → у світ
+      const h = hold[s];
+      if (holder === s || p.reaching) { h.p.copy(gun.position); h.q.copy(gun.quaternion); }
       p.arms.forEach((arm, ai) => {
         arm.bones.forEach((b, i) => b.quaternion.copy(arm.base[i]));
         arm.bones[0].updateMatrixWorld(true);
-        const k = ai === 0 ? armK[s] : 0, held = ai === 0 && holder === s;
-        // у спокої кисть біля стегна, лікоть назад; з револьвером — лікоть убік і вниз
-        arm.chain[0].getWorldPosition(handPos).add(local(tmp, arm.out * 0.06, -0.535, 0.09));
-        tmp.copy(goal[s]); if (held && tremble) tmp.y += Math.sin(t / 28) * 0.004 * tremble;
-        reach(arm.chain, handPos.lerp(tmp, k));
-        aimElbow(arm.chain, local(tmp, arm.out * (0.25 + 0.75 * k), -0.2 + 0.25 * k, -1 + 0.8 * k));
-        if (held) {
-          if (gunPose) aimQ.copy(gunPose); else aimQ.setFromRotationMatrix(look.lookAt(head.copy(p.head.getWorldPosition(tmp)).setY(tmp.y + 0.1), gun.position, THREE.Object3D.DEFAULT_UP));   // +Z револьвера — на голову
-          gun.quaternion.slerp(aimQ, sm(13));
-          fwd.set(0, 0, 1).applyQuaternion(gun.quaternion); up.set(0, 1, 0).applyQuaternion(gun.quaternion);
-          arm.hand.getWorldPosition(gun.position).addScaledVector(fwd, 0.14).addScaledVector(up, 0.005);   // руківʼя — в долоні
-          orientHand(arm, fwd, up, sm(14));
-        } else {
-          local(fwd, 0, -1, 0.15).normalize(); local(up, 0, 0.15, 1); up.addScaledVector(fwd, -up.dot(fwd)).normalize();
-          orientHand(arm, fwd, up, sm(14));                                    // пальці вниз, великий палець уперед
+        const k = ai === 0 ? armK[s] : 0, len = arm.len / 0.545;
+        // спокій: кисть біля стегна, пальці вниз, великий палець уперед; flail — руки розкидає під час падіння
+        const fl = p.pose.flail * (ai ? 1 : 0.8);
+        arm.chain[0].getWorldPosition(handPos).add(local(tmp, arm.out * (0.07 + 0.3 * fl), (-0.53 + 0.2 * fl) * len, 0.07 + 0.05 * fl));
+        local(f, arm.out * 0.5 * fl, -1, 0.12).normalize(); local(t3, 0, 0.12, 1).addScaledVector(f, -t3.dot(f)).normalize();
+        handQuat(arm, f, t3, iq);
+        if (k > 0) {                                                                  // кисть на руківʼї: пальці вздовж ствола з нахилом руківʼя, долоня збоку
+          fwd.set(0, 0, 1).applyQuaternion(h.q); up.set(0, 1, 0).applyQuaternion(h.q);
+          f.copy(fwd).multiplyScalar(Math.cos(GRIP_TILT)).addScaledVector(up, -Math.sin(GRIP_TILT)); t3.copy(up).multiplyScalar(Math.cos(GRIP_TILT)).addScaledVector(fwd, Math.sin(GRIP_TILT));
+          handQuat(arm, f, t3, hq);                                                   // _b1 — тил долоні
+          wrist.copy(GRIP_AT).multiplyScalar(GUN_SCALE).applyQuaternion(h.q).add(h.p).addScaledVector(f, -(arm.palm - 0.016)).addScaledVector(_b1, 0.015);
+          handPos.lerp(wrist, k); handPos.y += Math.sin(Math.PI * k) * 0.07; iq.slerp(hq, k);
         }
-        arm.curl += ((held ? arm.grip : 0.3) - arm.curl) * sm(10);                    // пальці стискають руківʼя
-        _cq.setFromAxisAngle(XA, arm.curl * arm.bend);
-        arm.fingers.forEach((x) => x.b.quaternion.copy(x.q).multiply(_cq));
+        reach(arm.chain, handPos);
+        const high = k * clamp((handPos.y - TABLE_Y - 0.1) / 0.35, 0, 1);              // біля столу лікоть назад-униз, біля скроні — убік-униз
+        aimElbow(arm.chain, local(tmp, arm.out * (0.25 + 0.75 * high), -0.3 + 0.1 * high, -1 + 0.9 * high));
+        setHand(arm, iq);
+        arm.grip = (arm.grip || 0) + ((ai === 0 && holder === s ? 1 : 0) - (arm.grip || 0)) * sm(16);
+        setFingers(arm, k, arm.grip);
       });
     });
     shake *= 1 - sm(9);
@@ -221,13 +277,16 @@ export function createDuelScene(canvas, { me = -1 } = {}) {
     if (players[me]) players[me].head.scale.setScalar(fp ? 0.001 : 1);                  // власна голова не затуляє огляд
     if (fp) {                                                                           // очима гравця: дивимось на суперника
       players[me].head.getWorldPosition(camPos).y += 0.1; players[1 - me].head.getWorldPosition(camLook).y += 0.06;
+      const own = holder === me || players[me].reaching, down = own && gun.position.y < camPos.y - 0.22 ? 1 : 0;   // бере, тримає перед собою чи кладе — дивиться на свою руку
+      gaze += (down - gaze) * sm(5); camLook.lerp(gun.position, gaze * 0.95);
       camPos.addScaledVector(tmp.subVectors(camLook, camPos).setY(0).normalize(), 0.07);
     } else if (insert) {                                                               // крупний план: камера тримається біля барабана
       gun.localToWorld(handPos.set(0, 0.046, 0)); camLook.lerp(handPos, sm(7)); camPos.lerp(handPos.add(insert), sm(4.5));
     } else { camPos.lerp(camGoal[0], sm(2.8)); camLook.lerp(camGoal[1], sm(2.8)); }      // збоку: камера плавно їде до стрільця й назад
     const jit = shake + fear * (fp ? 0.016 : 0.007), rnd = () => (Math.random() - 0.5) * jit;
     camera.position.set(camPos.x + (fp || insert ? 0 : Math.sin(t / 3100) * 0.08) + rnd(), camPos.y + rnd(), camPos.z + rnd());
-    const fov = insert ? 30 : fp ? 58 - fear * 4 * (0.5 + 0.5 * Math.sin(t / 130)) : 34;              // у страху поле зору «пульсує»
+    const base = insert ? 30 : fp ? 58 - fear * 4 * (0.5 + 0.5 * Math.sin(t / 130)) : 34;              // у страху поле зору «пульсує»
+    const fov = 2 * THREE.MathUtils.RAD2DEG * Math.atan(Math.tan(base * THREE.MathUtils.DEG2RAD / 2) * Math.max(1, 1.5 / camera.aspect));   // вузький екран — ширший кут, щоб влізли обоє
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov += (fov - camera.fov) * sm(6); camera.updateProjectionMatrix(); }
     camera.lookAt(camLook);
     camera.rotation.z += (Math.random() - 0.5) * fear * (fp ? 0.035 : 0.012);
@@ -244,17 +303,20 @@ export function createDuelScene(canvas, { me = -1 } = {}) {
       const root = new THREE.Group(), model = cloneSkinned((s ? girl : man).scene);   // ліворуч — чоловік, праворуч — дівчина
       model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
       root.add(model); scene.add(root); root.updateMatrixWorld(true);
-      const bone = (n) => model.getObjectByName(n), spine = bone("Spine1");
-      const arms = (s === 0 ? ["Right", "Left"] : ["Left", "Right"]).map((h) => makeArm(bone, h, s ? 0.72 : 1.1));   // у дівчини пальці простіші — стискаємо менше, щоб не ламались   // перша — з боку камери, вона бере револьвер
-      root.position.set(side * SEAT_X, 0, 0); root.rotation.y = -side * Math.PI / 2;                 // обличчям до столу
+      const bone = (n) => model.getObjectByName(n);
+      const spine = ["Spine", "Spine1", "Spine2"].map((n) => joint(bone(n), AX, AZ)), head_ = joint(bone("Head"), AX, AZ);
+      const legs = ["Left", "Right"].map((h) => ["UpLeg", "Leg", "Foot"].map((n) => joint(bone(h + n), AX)));
+      const arms = (s === 0 ? ["Right", "Left"] : ["Left", "Right"]).map((h) => makeArm(bone, h));   // перша — з боку камери, вона бере револьвер
+      root.position.set(side * SEAT_X[s], 0, 0); root.rotation.y = -side * Math.PI / 2;                 // обличчям до столу
+      root.updateMatrixWorld(true);
       const head = bone("Head");
-      // куди підносити запʼястя відносно голови: у дівчини руки коротші, тож ближче й нижче
-      players.push({ root, model, head, arms, spine, spineX: spine.rotation.x, headY: head.getWorldPosition(new THREE.Vector3()).y, temple: s ? [-0.08, 0.03, 0.43] : [0.16, 0.09, 0.42] });
+      players.push({ root, model, head, head_, arms, spine, legs, headY: head.getWorldPosition(new THREE.Vector3()).y, away: s ? 1 : -1, snap: 5,
+        pose: { lean: 0, nod: 0, roll: 0, knee: 0, flail: 0 }, goal: { lean: 0, nod: 0, roll: 0, knee: 0, flail: 0 },
+        temple: s ? [-0.03, 0.1, 0.125] : [0.02, 0.1, 0.1] });                              // скроня відносно кістки голови
     });
     raf = requestAnimationFrame(frame);
   })();
 
-  // барабан крутять, револьвер їде до першого
   // барабан розкручується й поволі зупиняється; тріскотить на кожній каморі
   async function whirl() {
     const drum = gun.userData.drum, r0 = drum.rotation.z, total = STEP * (26 + Math.floor(Math.random() * 6));
@@ -267,87 +329,119 @@ export function createDuelScene(canvas, { me = -1 } = {}) {
     audio.click(); gun.userData.hammer.rotation.x = 0.6;                               // зупинився; курок зведено
   }
 
-  // початок: револьвер піднімається до камери, через дверцята заходять патрони, барабан крутять — і він їде до першого
+  // гравець s нахиляється, кладе кисть на руківʼя й стискає пальці
+  async function take(s) {
+    const p = players[s];
+    p.reaching = true; Object.assign(p.goal, { lean: 0.46, nod: 0.3, roll: 0 });
+    await tween(750, (k) => { armK[s] = k; });
+    p.reaching = false; move = { p: gun.position.clone(), q: gun.quaternion.clone(), to: flat(s), arc: tmp.clone().set(0, 0, 0), k: 0 }; holder = s;
+    await wait(170);
+  }
+  // кладе револьвер перед собою й відпускає
+  async function put(s) {
+    Object.assign(players[s].goal, { lean: 0.46, nod: 0.3, roll: 0 });
+    await carry(flat(s), 850, new THREE.Vector3(0, 0, 0.1));
+    holder = -1; move = null;
+  }
+  const letGo = (s, ms = 600) => { Object.assign(players[s].goal, { lean: 0, nod: 0, roll: 0 }); return tween(ms, (k) => { armK[s] = 1 - k; }); };
+
+  // крупний план: монтажний перехід, а не проліт крізь сцену
+  const closeOn = (s) => { insert = INSERT[s]; gun.localToWorld(camLook.set(0, 0.046, 0)); camPos.copy(camLook).add(insert); };
+
+  // початок: перший бере револьвер, через дверцята заходять патрони, барабан крутять — і револьвер лишається в його руці
   async function spin(first, bullets = 1) {
-    const drum = gun.userData.drum, gate = gun.userData.gate, from = gun.position.clone(), fromQ = gun.quaternion.clone();
-    const show = pres(0), at = new THREE.Vector3(0, TABLE_Y + 0.3, 0.3);
-    insert = INSERT;
-    await tween(650, (k) => { gun.position.lerpVectors(from, at, k); gun.quaternion.slerpQuaternions(fromQ, show, k); if (gate) gate.rotation.z = -1.3 * k; });
+    const drum = gun.userData.drum, gate = gun.userData.gate, slide = gun.position.clone(), slideQ = gun.quaternion.clone();
+    await tween(500, (k) => { gun.position.lerpVectors(slide, REST[first], k); gun.quaternion.slerpQuaternions(slideQ, FLAT[first], k); });
+    await take(first);
+    Object.assign(players[first].goal, { lean: 0.08, nod: 0.3 });
+    await carry(atChest(first), 700);
+    closeOn(first);
+    await tween(300, (k) => { if (gate) gate.rotation.z = -1.3 * k; });
     for (let i = 0; i < bullets && !stopped; i++) {
       const c = makeCartridge(), a = GATE_ANGLE - drum.rotation.z, r0 = drum.rotation.z;
       c.position.set(Math.cos(a) * CHAMBER_R, Math.sin(a) * CHAMBER_R, CHAMBER_Z + 0.08); c.rotation.z = a;
       drum.add(c);
-      await tween(300, (k) => { c.position.z = CHAMBER_Z + 0.08 * (1 - k); });
+      // патрон підходить збоку, повз руку, і лише тоді заходить у камору
+      const side = c.position.clone().setZ(0).setLength(0.05);
+      await tween(420, (k, raw) => { const o = ease(clamp(1 - raw / 0.45, 0, 1)); c.position.set(Math.cos(a) * CHAMBER_R + side.x * o, Math.sin(a) * CHAMBER_R + side.y * o, CHAMBER_Z + 0.042 * (1 - ease(clamp((raw - 0.45) / 0.55, 0, 1)))); });
       audio.tick();
       await tween(170, (k) => { drum.rotation.z = r0 - STEP * k; });
     }
     await tween(250, (k) => { if (gate) gate.rotation.z = -1.3 * (1 - k); });
     await whirl();
     await wait(350);
-    insert = null;
-    await tween(520, (k) => { gun.position.lerpVectors(at, REST[first], k); gun.quaternion.slerpQuaternions(show, FLAT[first], k); });
+    insert = null; camGoal = closeUp(first); camPos.copy(camGoal[0]); camLook.copy(camGoal[1]);
   }
 
   // прокрутка посеред дуелі: гравець s опускає револьвер перед собою, крутить барабан і повертає до скроні
   async function respin(s) {
-    const from = ats[s], chest = players[s].head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(s ? -0.4 : 0.4, -0.2, 0.22));
-    tremble = 0; gunPose = pres(s); insert = INSERT;
-    await tween(520, (k) => { goal[s].lerpVectors(from, chest, k); });
+    tremble = 0; Object.assign(players[s].goal, { nod: 0.3, roll: 0, lean: 0.08 });
+    await carry(atChest(s), 650, new THREE.Vector3(0, 0, 0.1));
+    closeOn(s);
     await whirl();
     await wait(300);
-    insert = null; gunPose = null;
-    await tween(560, (k) => { goal[s].lerpVectors(chest, from, k); });
-    tremble = 1;
+    insert = null; camGoal = closeUp(s); camPos.copy(camGoal[0]); camLook.copy(camGoal[1]);
+    await aim(s);
   }
 
-  // гравець s бере револьвер і підносить до скроні
+  // гравець s бере револьвер (якщо ще не в руці) і підносить до скроні
   async function aim(s) {
-      const grab = grabs[s] = REST[s].clone().setY(REST[s].y + 0.07);                // запʼястя над револьвером, пальці вниз
-      goal[s].copy(grab);
-      await tween(550, (k) => { armK[s] = k; });                                    // тягнеться до револьвера
-      holder = s; camGoal = closeUp(s);
-      const at = ats[s] = temple(s);
-      await tween(950, (k) => { goal[s].lerpVectors(grab, at, k); });               // підносить до скроні
-      tremble = 1;
+    if (holder !== s) { await take(s); camGoal = closeUp(s); }
+    Object.assign(players[s].goal, { lean: 0, nod: 0.06, roll: players[s].away * 0.1 });    // голова ледь відхиляється від дула
+    await carry(atTemple(s), 1050, new THREE.Vector3(0, -0.02, 0.12));
+    tremble = 1;
   }
 
   // гравець s тисне на курок: hit — постріл, інакше клац і револьвер їде суперникові
   async function shot(s, hit) {
-      const p = players[s], grab = grabs[s], at = ats[s];
-      tremble = 0;
-      gun.userData.hammer.rotation.x = 0;
-      gun.userData.drum.rotation.z += Math.PI / 3;
-      if (hit) {
-        audio.bang(); shake = 0.09; camGoal = far(s);
-        const muzzle = gun.localToWorld(new THREE.Vector3(0, 0.05, 0.21));
-        flash.position.copy(muzzle); spark.position.copy(muzzle);
-        puffs.forEach((m, j) => { m.position.copy(muzzle); m.userData.v = new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.25 + Math.random() * 0.3, (Math.random() - 0.5) * 0.25); m.userData.d = j * 0.04; });
-        holder = -1;
-        const from = gun.position.clone(), fromQ = gun.quaternion.clone(), side = s ? 1 : -1, drop = new THREE.Vector3(side * 0.42, TABLE_Y + 0.04, 0.3);
-        setTimeout(() => !stopped && audio.thud(), 620);
-        await tween(1100, (k, raw) => {
-          flash.intensity = raw < 0.08 ? 60 : 60 * Math.max(0, 1 - raw * 5);
-          spark.material.opacity = Math.max(0, 1 - raw * 7); spark.scale.setScalar(1 + raw * 6);
-          puffs.forEach((m) => { const a = clamp((raw - m.userData.d) * 1.2, 0, 1); m.position.addScaledVector(m.userData.v, 0.012); m.scale.setScalar(0.5 + a * 2.2); m.material.opacity = a > 0 ? 0.35 * (1 - a) : 0; });
-          const fall = clamp(raw * 1.5, 0, 1);
-          p.model.rotation.x = -1.42 * fall * fall;                                  // падає навзнак
-          armK[s] = Math.max(0, 1 - raw * 4);
-          const g = clamp(raw * 2.2, 0, 1);
-          gun.position.lerpVectors(from, drop, g * g); gun.quaternion.slerpQuaternions(fromQ, FLAT[s], g);
-        });
-        flash.intensity = 0;
-      } else {
-        audio.click();
-        await wait(650);
-        camGoal = WIDE;
-        await tween(700, (k) => { goal[s].lerpVectors(at, grab, k); });            // кладе на стіл
-        holder = -1;
-        const fromQ = gun.quaternion.clone(), from = gun.position.clone();
-        await tween(250, (k) => { gun.quaternion.slerpQuaternions(fromQ, FLAT[s], k); gun.position.lerpVectors(from, REST[s], k); });
-        gun.userData.hammer.rotation.x = 0.6;
-        await tween(520, (k) => { goal[s].lerpVectors(grab, REST[1 - s], k * 0.5).setY(grab.y); gun.position.lerpVectors(REST[s], REST[1 - s], k); gun.quaternion.slerpQuaternions(FLAT[s], FLAT[1 - s], k); });   // штовхає супернику
-        tween(450, (k) => { armK[s] = 1 - k; });
-      }
+    const p = players[s], foe = players[1 - s], arm = p.arms[0], { hammer, drum } = gun.userData, h0 = hammer.rotation.x, d0 = drum.rotation.z;
+    tremble = 0.4;
+    await tween(260, (k) => { arm.trigger = k; });                                          // палець дотискає гачок, курок падає
+    await tween(45, (k) => { hammer.rotation.x = h0 * (1 - k); });
+    tremble = 0; drum.rotation.z = d0 + STEP;
+    if (hit) {
+      audio.bang(); shake = 0.09; camGoal = far(s);
+      const muzzle = gun.localToWorld(MUZZLE.clone());
+      flash.position.copy(muzzle); spark.position.copy(muzzle);
+      puffs.forEach((m, j) => { m.position.copy(muzzle); m.userData.v = new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.25 + Math.random() * 0.3, (Math.random() - 0.5) * 0.25); m.userData.d = j * 0.04; });
+      holder = -1; move = null;
+      const from = gun.position.clone(), fromQ = gun.quaternion.clone(), side = s ? 1 : -1, drop = new THREE.Vector3(side * 0.42, TABLE_Y + 0.03, 0.3);
+      p.snap = 22; Object.assign(p.goal, { roll: p.away * 0.5, nod: -0.25, lean: 0.12, flail: 0.9 });
+      Object.assign(foe.goal, { lean: -0.16, nod: 0.1 });                                      // суперник відсахується
+      setTimeout(() => !stopped && audio.thud(), 1000);
+      await tween(1500, (_, raw) => {
+        flash.intensity = raw < 0.06 ? 60 : 60 * Math.max(0, 1 - raw * 7);
+        spark.material.opacity = Math.max(0, 1 - raw * 9); spark.scale.setScalar(1 + raw * 8);
+        puffs.forEach((m) => { const a = clamp((raw - m.userData.d) * 1.2, 0, 1); m.position.addScaledVector(m.userData.v, 0.01); m.scale.setScalar(0.5 + a * 2.2); m.material.opacity = a > 0 ? 0.35 * (1 - a) : 0; });
+        // спершу підламуються коліна, потім тіло валиться навзнак, на підлозі злегка підстрибує
+        const buckle = ease(clamp(raw / 0.35, 0, 1)), fall = clamp((raw - 0.12) / 0.56, 0, 1), lie = fall * fall, end = clamp((raw - 0.68) / 0.32, 0, 1);
+        p.goal.knee = p.pose.knee = 0.75 * buckle - 0.6 * lie;
+        p.model.rotation.x = -1.52 * lie + Math.sin(Math.PI * clamp(end * 2, 0, 1)) * 0.05;
+        p.model.position.y = -(1 - Math.cos(p.pose.knee)) * p.headY * 0.5 * (1 - lie) + 0.09 * lie;
+        p.goal.flail = 0.9 - 0.35 * end;
+        armK[s] = Math.max(0, 1 - raw * 5);
+        const g = clamp(raw * 2.4, 0, 1);
+        gun.position.lerpVectors(from, drop, g); gun.position.y = from.y + (drop.y - from.y) * g * g; gun.quaternion.slerpQuaternions(fromQ, FLAT[s], g);
+      });
+      flash.intensity = 0; arm.trigger = 0;
+      Object.assign(foe.goal, { lean: 0, nod: 0.12 });
+    } else {
+      audio.click();
+      Object.assign(p.goal, { nod: 0.22, lean: 0.05 });                                      // видихає
+      tween(300, (k) => { arm.trigger = 1 - k; });
+      await wait(700);
+      camGoal = WIDE;
+      await put(s);
+      hammer.rotation.x = 0.6;
+      letGo(s);
+      await wait(180);
+      // штовхає супернику: револьвер ковзає, розвертаючись руківʼям до нього, й перевалюється на інший бік
+      await tween(700, (k) => {
+        const r = ease(clamp((k - 0.25) / 0.5, 0, 1));
+        gun.position.lerpVectors(REST[s], REST[1 - s], k).y += Math.sin(Math.PI * r) * 0.04;
+        gun.quaternion.setFromAxisAngle(AY, (s ? -1 : 1) * Math.PI * k).multiply(FLAT[s]).multiply(_q.setFromAxisAngle(AZ, Math.PI * r));
+      });
+    }
   }
 
   return {
@@ -355,7 +449,7 @@ export function createDuelScene(canvas, { me = -1 } = {}) {
     setView(v) { view = v; },
     setFear(k) { fear = k; },
     stop() {
-      stopped = true; cancelAnimationFrame(raf);
+      stopped = true; cancelAnimationFrame(raf); fit.disconnect();
       tweens.forEach((x) => x.res()); tweens = [];
       audio.close(); pmrem.dispose(); scene.environment?.dispose();
       scene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) { o.geometry?.dispose(); o.material?.dispose?.(); } });

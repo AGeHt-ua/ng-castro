@@ -88,6 +88,7 @@ export function playRaid({ mode = "defend", family, arsenal = {}, practice = fal
         <div class="rd__fam" style="--fc:${fam.color}"><small>${practice ? "Тренування" : attack ? "Напад на сім'ю" : "Рейд сім'ї"}</small><b>${fam.name}</b></div>
         <div class="rd__hp"><span>${hpLabel}</span><i><span data-hp></span></i><b data-hp-text>${maxHp}</b></div>
         <div class="rd__wave" data-wave>Хвиля 1/3</div>
+        <button type="button" class="mg__x" data-full aria-label="На весь екран"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         <button class="mg__x" type="button" data-cancel aria-label="Вийти">✕</button>
       </header>
       <div class="rd__boss" data-boss hidden><span data-boss-name>Бос</span><i><span data-boss-hp></span></i></div>
