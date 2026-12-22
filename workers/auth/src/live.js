@@ -45,10 +45,10 @@ class LiveError extends Error {
 }
 const fail = (status, message) => { throw new LiveError(status, message); };
 
-export async function memberInfo(env, userId, callCabinet) {
+export async function memberInfo(env, userId, callCabinet, fresh = false) {
   const now = Date.now();
   const cached = await env.GAME_DB.prepare("SELECT ok, lead, checked_at FROM ct_access WHERE user_id = ?").bind(userId).first();
-  if (cached && now - Number(cached.checked_at) < ACCESS_TTL_MS) return { ok: !!cached.ok, lead: !!cached.lead };
+  if (!fresh && cached && now - Number(cached.checked_at) < ACCESS_TTL_MS) return { ok: !!cached.ok, lead: !!cached.lead };
   const { status, data } = await callCabinet(env, "state", { user_id: userId });
   if (status === 200 && data?.ok) {
     const ok = !!data.access, lead = !!(data.access && data.leadership);

@@ -3,7 +3,7 @@
 // прийнято → частина прибутку контракту (відсоток відділу, напр. 75 %) ділиться між учасниками за їхніми
 // відсотками й зараховується на рахунок кожного в доларах; бот пише в Discord.
 // Той самий код працює у Worker-і (сховище D1) і в демо кабінету на localhost (localStorage).
-// user = { id, name, lead } — lead: доступ «Керівництво» (з бота).
+// user = { id, name, lead, owner } — lead: доступ «Керівництво» (з бота); owner: голова сімʼї, може приймати й звіти зі своєю участю.
 import { CONTRACTS_SEED } from "./contracts-seed.js";
 
 const SHOT_ID = /^[A-Za-z0-9_-]{16,40}$/;          // id скріншота у сховищі Worker-а
@@ -54,7 +54,7 @@ export function splitPayout(pool, people) {
 /**
  * store (async):
  *   listContracts() → [c]; putContract(c); delContract(id); seeded() → bool; markSeeded()
- *   getReport(id); putReport(r) (insert/оновлення); delReport(id)
+ *   getReport(id); putReport(r) (insert/оновлення); delReport(id) → false, якщо звіт уже перевірили
  *   review(r, credits) → bool — записати перевірений звіт і зарахувати гроші, лише якщо звіт ще «pending» (одним кроком)
  *   listReports({ status?, userId?, limit }) → [r]
  *     status "reviewed" = прийняті й відхилені; userId — звіти, де людина автор або учасник
@@ -101,12 +101,12 @@ export function createContractsApi(store, opts = {}) {
       const c = (await contractOf(b.contractId)) || fail(404, "not_found");
       const shots = (Array.isArray(b.shots) ? b.shots : []).filter((x) => typeof x === "string" && SHOT_ID.test(x)).slice(0, 3);
       if (!shots.length) fail(400, "shot_required");
-      // учасники: автор завжди входить; решта — лише з членів сімʼї (якщо список доступний)
+      // учасники: автор завжди входить; решта — лише з членів сімʼї (список недоступний — звіт лише від себе)
       const people = await members();
       const known = new Map(people.map((m) => [String(m.id), str(m.name, 60)]));
       const ids = [...new Set([u.id, ...(Array.isArray(b.participants) ? b.participants : []).map(String)])].filter(userIdOk).slice(0, MAX_PARTICIPANTS);
       const shares = b.shares && typeof b.shares === "object" ? b.shares : {};
-      const participants = ids.filter((id) => id === u.id || !known.size || known.has(id))
+      const participants = ids.filter((id) => id === u.id || known.has(id))
         .map((id) => ({ id, name: id === u.id ? str(u.name, 60) : known.get(id) || id, pct: roundPct(shares[id]) }));
       if (!sharesValid(participants)) fail(400, "bad_shares");
       const report = {
@@ -122,8 +122,9 @@ export function createContractsApi(store, opts = {}) {
       if (!idOk(b?.id)) fail(400, "bad_request");
       const r = await store.getReport(b.id);
       if (!r) return {};
-      if (!(r.userId === u.id && r.status === "pending")) needLead(u);
-      await store.delReport(r.id);
+      if (r.userId !== u.id) needLead(u);
+      // перевірений звіт — підстава для виплати, його не видаляємо
+      if (r.status !== "pending" || (await store.delReport(r.id)) === false) fail(409, "already_reviewed");
       return {};
     },
 
@@ -134,6 +135,7 @@ export function createContractsApi(store, opts = {}) {
       if (r.status !== "pending") fail(409, "already_reviewed");
       const c = await contractOf(r.contractId);
       const accept = !!b.accept;
+      if (accept && !u.owner && (r.userId === u.id || r.participants.some((x) => x.id === u.id))) fail(403, "own_request");
       const reason = str(b.reason, 300);
       const reviewer = { id: u.id, name: str(u.name, 60) };
       let credits = [];

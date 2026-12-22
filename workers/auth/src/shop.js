@@ -16,7 +16,7 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS sh_orders_user ON sh_orders (user_id, ts DESC)",
   "CREATE INDEX IF NOT EXISTS sh_orders_status ON sh_orders (status, ts DESC)",
 ];
-let ready = false;
+const ready = new WeakSet();
 
 const rowItem = (r) => ({ ...parse(r.data, {}), id: r.id, price: Number(r.price), stock: r.stock == null ? null : Number(r.stock), active: !!r.active, sort: Number(r.sort) });
 const rowOrder = (r) => {
@@ -26,7 +26,7 @@ const rowOrder = (r) => {
 };
 
 export function d1ShopStore(db) {
-  const ensure = async () => { if (!ready) { await db.batch(SCHEMA.map((q) => db.prepare(q))); ready = true; } };
+  const ensure = async () => { if (!ready.has(db)) { await db.batch(SCHEMA.map((q) => db.prepare(q))); ready.add(db); } };
   const all = async (sql, ...a) => { await ensure(); return (await db.prepare(sql).bind(...a).all()).results || []; };
   const first = async (sql, ...a) => { await ensure(); return db.prepare(sql).bind(...a).first(); };
   const p = (sql, ...a) => db.prepare(sql).bind(...a);

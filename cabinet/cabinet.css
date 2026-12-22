@@ -132,8 +132,6 @@
 .cb-hero__score{ position:relative; z-index:1; flex:none; text-align:right; }
 .cb-hero__label{ display:block; font-size:11px; font-weight:800; letter-spacing:.34em; text-transform:uppercase; color:var(--c-dim); }
 .cb-hero__points{ display:block; font:400 clamp(64px, 9vw, 120px)/.9 var(--c-display); color:#fff; text-shadow:0 0 40px rgba(224,24,45,.55); }
-.cb-hero__place{ display:inline-block; margin-top:8px; padding:6px 12px; font-size:12px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; background:var(--c-red); }
-.cb-hero__place:empty{ display:none; }
 
 /* Вкладки-якорі */
 .cb-tabs{
@@ -844,11 +842,6 @@ html.sf-locked{ overflow:hidden; }
 .sf-manage{ display:grid; gap:10px; padding:14px; border:1px solid rgba(224,24,45,.35); background:rgba(224,24,45,.05); }
 .sf-manage label{ color:var(--c-dim); font-size:11px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; }
 .sf-mrow{ display:grid; grid-template-columns:70px 1fr auto; gap:8px; align-items:center; }
-.sf-mbal{ display:grid; grid-template-columns:70px 1fr; gap:8px; align-items:center; padding-top:10px; border-top:1px solid var(--cb-line); }
-.sf-mbal > input, .sf-mbal__btns{ grid-column:2; }
-.sf-mbal__btns{ display:flex; gap:8px; }
-.sf-mbal__btns .ct-btn{ flex:1; }
-.sf-minus{ border-color:rgba(255,122,133,.5) !important; color:#ff9aa3 !important; }
 .sf-manage .ct-btn--ghost{ background:transparent; border:1px solid var(--cb-line); color:#fff; }
 .sf-manage .ct-btn:disabled{ opacity:.5; cursor:wait; }
 .sf-inv, .sf-ledger{ list-style:none; margin:0; padding:0; font-size:13px; }
@@ -867,9 +860,7 @@ html.sf-locked{ overflow:hidden; }
   .sf-log{ grid-template-columns:30px 1fr; }
   .sf-log__m{ grid-column:2; text-align:left; }
   .sf-mrow{ grid-template-columns:1fr auto; }
-  .sf-mrow label, .sf-mbal label{ grid-column:1 / -1; }
-  .sf-mbal{ grid-template-columns:1fr; }
-  .sf-mbal > input, .sf-mbal__btns{ grid-column:1; }
+  .sf-mrow label{ grid-column:1 / -1; }
   .sf-rate{ grid-template-columns:1fr 120px; }
 }
 

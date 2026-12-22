@@ -40,7 +40,7 @@ export function d1ContractsStore(db) {
       await run("INSERT INTO ct_contribs (id, run_id, user_id, user_name, goal, amount, ts, data) VALUES (?, ?, ?, ?, 0, 0, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data",
         id, contractId, userId, userName, ts, JSON.stringify(d));
     },
-    async delReport(id) { await run("DELETE FROM ct_contribs WHERE id = ?", id); },
+    async delReport(id) { return !!(await run("DELETE FROM ct_contribs WHERE id = ? AND json_extract(data, '$.status') = 'pending'", id)).meta?.changes; },
     // Одна транзакція (batch): статус міняється лише з pending, гроші — лише якщо статус змінили саме ми.
     async review(r, credits) {
       await ensureLedger();
@@ -122,8 +122,8 @@ const MG_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS mg_log_target ON mg_log (target_id, ts DESC)",
   "CREATE TABLE IF NOT EXISTS mg_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
 ];
-let mgReady = false;
-const ensureMg = async (db) => { if (!mgReady) { await db.batch(MG_SCHEMA.map((q) => db.prepare(q))); mgReady = true; } };
+const mgReady = new WeakSet();
+const ensureMg = async (db) => { if (!mgReady.has(db)) { await db.batch(MG_SCHEMA.map((q) => db.prepare(q))); mgReady.add(db); } };
 const STAFF_TTL_MS = 60 * 1000;
 const DAY_MS = 24 * 3600 * 1000;
 const MAX_AMOUNT = 10_000_000;
@@ -143,8 +143,8 @@ const logRow = (r) => ({ id: r.id, ts: r.ts, actor: { id: r.actor_id, name: r.ac
 const joinMs = (v) => { const m = String(v || "").match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : 0; };
 
 // Виплати за запрошення: якщо відділ запрошувача має ставку, за кожного прийнятого в сімʼю після ввімкнення ставки —
-// одноразове зарахування (ref invite:<id запрошеного>, повтор неможливий).
-async function settleInvites(db, members, rates) {
+// одноразове зарахування (ref invite:<id запрошеного>): повторно не платимо, навіть якщо людину вдруге запросив хтось інший.
+export async function settleInvites(db, members, rates) {
   const rows = [];
   for (const m of members) {
     const rate = rates[m.dept || ""];
@@ -156,8 +156,8 @@ async function settleInvites(db, members, rates) {
     }
   }
   if (!rows.length) return 0;
-  const res = await db.batch(rows.map(({ m, inv, amount }) => db.prepare("INSERT OR IGNORE INTO ct_ledger (user_id, user_name, amount, kind, ref, note, ts) VALUES (?, ?, ?, 'invite', ?, ?, ?)")
-    .bind(m.id, m.name, amount, `invite:${inv.id}`, `За запрошення: ${String(inv.name).slice(0, 60)}`, Date.now())));
+  const res = await db.batch(rows.map(({ m, inv, amount }) => db.prepare("INSERT OR IGNORE INTO ct_ledger (user_id, user_name, amount, kind, ref, note, ts) SELECT ?, ?, ?, 'invite', ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM ct_ledger WHERE ref = ?)")
+    .bind(m.id, m.name, amount, `invite:${inv.id}`, `За запрошення: ${String(inv.name).slice(0, 60)}`, Date.now(), `invite:${inv.id}`)));
   let paid = 0;
   for (let i = 0; i < rows.length; i++) {
     if (!res[i]?.meta?.changes) continue;
@@ -219,17 +219,6 @@ async function manage(env, user, body, callCabinet) {
   await d1ContractsStore(db).wallet("-"); await ensureMg(db);
   const target = { id: String(body?.target_id || "").slice(0, 30), name: String(body?.target_name || "").slice(0, 60) };
   switch (body?.action) {
-    case "balance": {
-      const amount = Math.trunc(Number(body.amount));
-      const note = String(body.note || "").replace(/\s+/g, " ").trim().slice(0, 200);
-      if (!/^\d{5,25}$/.test(target.id)) return { status: 400, data: { ok: false, error: "bad_user_id" } };
-      if (!amount || Math.abs(amount) > MAX_AMOUNT) return { status: 400, data: { ok: false, error: "bad_amount" } };
-      if (!note) return { status: 400, data: { ok: false, error: "note_required" } };
-      const ref = `manual:${randomId()}`;
-      await d1ContractsStore(db).credit([{ userId: target.id, userName: target.name, amount, kind: "manual", ref, note: `${note} · ${user.name}` }]);
-      await addLog(db, user, "balance", target, { amount, note });
-      return { status: 200, data: { ok: true } };
-    }
     case "rank":
     case "dept": {
       const payload = body.action === "rank" ? { level: Math.trunc(Number(body.level)) } : { dept: DEPTS.includes(body.dept) ? body.dept : "" };
@@ -281,6 +270,9 @@ const apiFor = (env, callCabinet) => {
   return cached.handle;
 };
 
+// Дії керівництва з грошима: права питаємо в бота щоразу, без кешу — знятий керівник втрачає їх одразу.
+const LEAD_ACTION = /^\/contracts\/(review|upsert|delete|manage|cash\/review|shop\/(deliver|cancel|item|item\/delete))$/;
+
 /** handleContracts(request, env, url, { getSession, callCabinet, json }) */
 export async function handleContracts(request, env, url, h) {
   // скріншот звіту — публічно за випадковим id (щоб показувався в Discord)
@@ -289,7 +281,7 @@ export async function handleContracts(request, env, url, h) {
   if (!session) return h.json(request, env, { ok: false, error: "unauthorized" }, 401);
   if (!env.GAME_DB) return h.json(request, env, { ok: false, error: "not_configured" }, 503);
   const userId = String(session.user.id);
-  const info = await memberInfo(env, userId, h.callCabinet);
+  const info = await memberInfo(env, userId, h.callCabinet, request.method === "POST" && LEAD_ACTION.test(url.pathname));
   if (!info.ok) {
     return info.unavailable
       ? h.json(request, env, { ok: false, error: "bot_unreachable" }, 503)
@@ -324,7 +316,7 @@ export async function handleContracts(request, env, url, h) {
   }
   // магазин: покупки за долари з рахунку, замовлення, каталог (керівництво)
   if (url.pathname.startsWith("/contracts/shop/")) {
-    const user = { id: userId, name: session.user.name || session.user.username || "Discord", lead: info.lead };
+    const user = { id: userId, name: session.user.name || session.user.username || "Discord", lead: info.lead, owner: userId === env.OWNER_ID };
     const handle = shopApi(env, {
       onLog: async (actor, action, target, details) => { await ensureMg(env.GAME_DB); await addLog(env.GAME_DB, actor, action, target, details); },
     });
@@ -333,7 +325,7 @@ export async function handleContracts(request, env, url, h) {
   }
   // каса: заявки на поповнення / вивід рахунку, підтвердження керівництвом
   if (url.pathname.startsWith("/contracts/cash/")) {
-    const user = { id: userId, name: session.user.name || session.user.username || "Discord", lead: info.lead };
+    const user = { id: userId, name: session.user.name || session.user.username || "Discord", lead: info.lead, owner: userId === env.OWNER_ID };
     const { status, data } = await handleCash(env, request.method, url.pathname, body, user, h.callCabinet);
     return h.json(request, env, data, status);
   }
@@ -362,7 +354,7 @@ export async function handleContracts(request, env, url, h) {
     }
     return h.json(request, env, { ok: false, error: "not_found" }, 404);
   }
-  const user = { id: userId, name: session.user.name || session.user.username || "Discord", lead: info.lead };
+  const user = { id: userId, name: session.user.name || session.user.username || "Discord", lead: info.lead, owner: userId === env.OWNER_ID };
   const { status, data } = await apiFor(env, h.callCabinet)(request.method, url.pathname, body, user);
   return h.json(request, env, data, status);
 }

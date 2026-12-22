@@ -1,5 +1,5 @@
 /* Каса кабінету: кнопки «Поповнити» / «Вивести» під рахунком і черга заявок у «Керівництво → Каса».
-   Заявка лише чекає; гроші на рахунку міняються після підтвердження керівництвом (Worker: src/cash.js). */
+   Поповнення зараховується після підтвердження керівництвом; вивід списується одразу й повертається, якщо відхилили (Worker: src/cash.js). */
 const API = "https://auth.family-castro.com";
 const isDemo = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get("demo");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -9,7 +9,7 @@ const ERR = {
   network: "Немає звʼязку з сервером.", unauthorized: "Сесія закінчилась — увійди знову.", forbidden: "Це доступно лише керівництву.",
   bad_amount: "Вкажи суму від $1 до $10,000,000.", shot_required: "Додай скріншот поповнення казни.", bad_type: "Потрібне зображення: JPG, PNG або WEBP.",
   too_big: "Скріншот завеликий.", insufficient: "На рахунку недостатньо грошей.", too_many_pending: "У тебе вже 3 заявки на розгляді — дочекайся рішення.",
-  already_reviewed: "Цю заявку вже розглянули.", not_found: "Заявку не знайдено.",
+  own_request: "Власну заявку має підтвердити інший керівник.", already_reviewed: "Цю заявку вже розглянули.", not_found: "Заявку не знайдено.",
 };
 const errText = (c) => ERR[c] || "Помилка: " + c;
 const KIND = { deposit: "Поповнення", withdraw: "Вивід" };
@@ -58,7 +58,7 @@ function openForm(kind) {
     <h3>${dep ? "Поповнити рахунок" : "Вивести гроші"}</h3>
     <p class="cash-hint">${dep
       ? "Закинь суму в казну сімʼї на сервері, зроби скріншот поповнення й прикріпи його сюди. Гроші зʼявляться на рахунку, щойно керівництво підтвердить заявку."
-      : "Вкажи, скільки хочеш вивести. Суму спишуть з рахунку, коли керівництво підтвердить заявку й видасть гроші в грі."}</p>
+      : "Вкажи, скільки хочеш вивести. Суму спишемо з рахунку одразу, а керівництво видасть гроші в грі. Якщо заявку відхилять — гроші повернуться на рахунок."}</p>
     ${dep ? `<div class="cash-shot"><label class="cx-drop"><input type="file" name="shot" accept="image/*" required><b>＋</b><span>Додати скріншот</span><small>JPG, PNG, WEBP</small></label></div>` : ""}
     <label>${dep ? "На скільки поповнив, $" : "Сума виводу, $"}<input name="amount" type="number" inputmode="numeric" min="1" max="10000000" step="1" required placeholder="0"></label>
     <div class="ct-actions ct-actions--end"><button type="button" class="ct-btn ct-btn--ghost" data-close>Скасувати</button><button class="ct-btn">Надіслати на підтвердження</button></div>
@@ -85,6 +85,7 @@ function openForm(kind) {
       const shot = dep ? await upload(await shrink(f.shot.files[0])) : undefined;
       await api("POST", "/contracts/cash/request", { kind, amount, shot });
       toast("Заявку надіслано керівництву на підтвердження");
+      window.dispatchEvent(new Event("castro:wallet"));
       close();
     } catch (err) { toast(errText(err.message), false); btn.disabled = false; }
   });
@@ -113,7 +114,7 @@ export async function mountQueue(el, onChange) {
           <span class="ct-issuer">${KIND[r.kind]} · ${when(r.ts)}</span>
           <b class="cash-req__sum">${r.kind === "deposit" ? "+" : "−"}${money(r.amount)}</b>
           <span class="cash-req__who">${esc(r.userName)} · на рахунку ${money(r.balance)}</span>
-          <p class="sf-note">${r.kind === "deposit" ? "Звір скріншот: чи надійшла ця сума в казну сімʼї." : r.amount > r.balance ? "На рахунку вже бракує грошей — підтвердити не вийде." : "Видай гроші в грі й підтвердь — суму спишемо з рахунку."}</p>
+          <p class="sf-note">${r.kind === "deposit" ? "Звір скріншот: чи надійшла ця сума в казну сімʼї." : r.amount > r.balance ? "На рахунку вже бракує грошей — підтвердити не вийде." : "Видай гроші в грі й підтвердь. Суму вже списано з рахунку; відхилиш — вона повернеться."}</p>
           <div class="ct-actions"><button class="ct-btn" data-cash-ok="${esc(r.id)}">✓ Підтвердити</button><button class="ct-btn ct-btn--ghost" data-cash-no="${esc(r.id)}">Відхилити</button></div>
         </div>
       </article>`).join("")}</div>` : `<div class="ct-empty">Заявок на поповнення чи вивід немає.</div>`;

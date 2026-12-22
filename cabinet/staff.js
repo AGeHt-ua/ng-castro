@@ -1,5 +1,5 @@
 // Панель керівництва (кабінет → вкладка «Керівництво»): штатна структура, ранги, відділи, активність,
-// керування (звання, відділ, баланс з приміткою, ставки відділів за запрошення) і журнал дій.
+// керування (звання, відділ, ставки відділів за запрошення) і журнал дій.
 // API auth.family-castro.com: GET /contracts/staff, GET /contracts/staff/member?id=, GET /contracts/manage/log, POST /contracts/manage.
 // У демо на localhost (?demo=1) — згенеровані учасники, рахунки й журнал у localStorage.
 
@@ -20,7 +20,7 @@ const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + money(Math.abs(n));
 const ERR = {
   forbidden: "Це доступно лише керівництву.", bot_unreachable: "Бот сімʼї зараз не відповідає — спробуй за хвилину.", network: "Немає звʼязку з сервером.",
   unauthorized: "Сесія закінчилась — увійди знову.", rank_too_high: "Не можна змінювати звання, рівне або вище за твоє.", bot_no_permission: "У бота немає прав змінити ці ролі в Discord (його роль має бути вище).",
-  role_missing: "Такої ролі немає на сервері Discord.", member_not_found: "Учасника немає на сервері.", bad_amount: "Вкажи суму (не 0).", note_required: "Додай примітку — за що.",
+  role_missing: "Такої ролі немає на сервері Discord.", member_not_found: "Учасника немає на сервері.",
   discord_error: "Discord не відповів — спробуй ще раз.",
   not_found: "Бот сімʼї ще не оновлений — завантаж новий bot.py на хостинг і перезапусти бота.",
 };
@@ -79,7 +79,7 @@ function draw() {
       <span class="sf-upd">Оновлено ${new Date(D.server_time).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })} <button class="sf-link" data-sact="reload">↻</button></span></div>
     ${tab === "overview" ? overview() : tab === "staff" ? staff() : tab === "activity" ? activity() : tab === "manage" ? manageTab() : tab === "cash" ? `<div id="sfCash"><div class="ct-empty">Завантаження заявок…</div></div>` : logTab()}`;
   drawDrawer();
-  if (tab === "cash") import("./cash.js?v=20261221a").then((m) => m.mountQueue(document.getElementById("sfCash"), () => { logs = null; fetchStaff().then((d) => { D = d; }).catch(() => {}); }));   // заявки на поповнення / вивід
+  if (tab === "cash") import("./cash.js?v=20261222a").then((m) => m.mountQueue(document.getElementById("sfCash"), () => { logs = null; fetchStaff().then((d) => { D = d; }).catch(() => {}); }));   // заявки на поповнення / вивід
   if (tab === "manage") import("./board.js?v=20261222f").then((m) => { m.mountMapAccess(document.getElementById("sfMapAccess"), D.ranks); m.mountPoints(document.getElementById("sfPoints")); });   // точки на карті
 }
 
@@ -95,7 +95,6 @@ function drawDrawer() {
 }
 host.addEventListener("click", (e) => {
   if (e.target.closest("[data-sclose]")) { openId = null; drawDrawer(); return; }
-  const sb = e.target.closest("button[name=sign]"); if (sb) sb.form.dataset.sign = sb.value;
   const o = e.target.closest("[data-sopen]"); if (o) openMember(o.dataset.sopen);
 });
 host.addEventListener("submit", (e) => { e.preventDefault(); submitForm(e.target); });
@@ -324,7 +323,7 @@ function manageTab() {
           <div><b>${money(D.paid?.total || 0)}</b><span>зароблено всього</span></div>
           <div><b>${num(D.members.reduce((a, m) => a + (m.invites || []).filter((i) => i.in_family).length, 0))}</b><span>запрошених зараз у сімʼї</span></div>
         </div>
-        <p class="sf-note">Звання, відділ і баланс змінюються в картці учасника — натисни «Керувати» в списку нижче. Усе записується в «Журнал».</p>
+        <p class="sf-note">Звання й відділ змінюються в картці учасника — натисни «Керувати» в списку нижче. Усе записується в «Журнал».</p>
       </article>
     </div>
     <div id="sfMapAccess"></div>
@@ -432,11 +431,6 @@ function drawer(m) {
         <form data-sform="dept" class="sf-mrow"><label>Відділ</label>
           <select class="sf-in" name="dept"><option value="">Без відділу</option>${Object.entries(D.departments).map(([k, d]) => `<option value="${k}" ${m.dept === k ? "selected" : ""}>${esc(d.emoji)} ${esc(d.name)}</option>`).join("")}</select>
           <button class="ct-btn ct-btn--ghost" type="submit" ${busy ? "disabled" : ""}>Змінити</button></form>
-        <form data-sform="balance" class="sf-mbal"><label>Баланс</label>
-          <span class="sf-money"><i>$</i><input class="sf-in" type="number" name="amount" min="1" step="1" placeholder="Сума" required></span>
-          <input class="sf-in" name="note" maxlength="200" placeholder="Примітка: за що (обовʼязково)" required>
-          <span class="sf-mbal__btns"><button class="ct-btn" type="submit" name="sign" value="1" ${busy ? "disabled" : ""}>+ Нарахувати</button>
-          <button class="ct-btn ct-btn--ghost sf-minus" type="submit" name="sign" value="-1" ${busy ? "disabled" : ""}>− Списати</button></span></form>
       </div>
 
       <h4 class="sf-h4">Запрошені (${inv.length})</h4>
@@ -480,12 +474,6 @@ async function submitForm(form) {
     if (dept === (m.dept || "")) return toast("Відділ не змінився", false);
     if (!confirm(`Перевести ${m.name} у відділ «${dept ? D.departments[dept].name : "Без відділу"}»?\nБот змінить роль у Discord.`)) return;
     body = { action: "dept", target_id: m.id, target_name: m.name, dept }; okText = "Відділ змінено";
-  } else if (kind === "balance") {
-    const sign = Number(form.dataset.sign || 1), amount = Math.trunc(Math.abs(Number(form.elements.amount.value))) * sign, note = form.elements.note.value.trim();
-    if (!amount) return toast(ERR.bad_amount, false);
-    if (!note) return toast(ERR.note_required, false);
-    if (!confirm(`${sign > 0 ? "Нарахувати" : "Списати"} ${money(Math.abs(amount))} ${sign > 0 ? "на рахунок" : "з рахунку"} ${m.name}?\nПримітка: ${note}`)) return;
-    body = { action: "balance", target_id: m.id, target_name: m.name, amount, note }; okText = sign > 0 ? `Нараховано ${money(amount)}` : `Списано ${money(-amount)}`;
   }
   busy = true; drawDrawer();
   try {
@@ -648,11 +636,7 @@ function demoApi() {
     if (method === "GET" && path.startsWith("/contracts/manage/log")) return { ok: true, logs: cl(st.logs.slice(0, 100)) };
     if (method === "POST" && path === "/contracts/manage") {
       const t = { id: body.target_id, name: body.target_name };
-      if (body.action === "balance") {
-        if (!body.amount) throw new Error("bad_amount"); if (!body.note) throw new Error("note_required");
-        credit(t.id, t.name, body.amount, "manual", "manual:" + Date.now(), body.note + " · " + me.name);
-        log(me, "balance", t, { amount: body.amount, note: body.note });
-      } else if (body.action === "rank") {
+      if (body.action === "rank") {
         const m = find(t.id), before = m.rank.name, after = body.level ? d.ranks[body.level - 1].name : "Без рангу";
         if (m.rank.level >= 13 && m.id !== me.id) throw new Error("rank_too_high");
         st.over[t.id] = { ...(st.over[t.id] || {}), level: body.level }; log(me, "rank", t, { before, after });

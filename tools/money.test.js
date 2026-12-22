@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { splitPayout, createContractsApi } from "../cabinet/contracts-core.js";
 import { createShopApi } from "../cabinet/shop-core.js";
-import { d1ContractsStore } from "../workers/auth/src/contracts.js";
+import { d1ContractsStore, handleContracts, settleInvites, mgLog } from "../workers/auth/src/contracts.js";
 import { d1ShopStore } from "../workers/auth/src/shop.js";
 import * as Empire from "../workers/auth/src/empire.js";
 import { handleCash, cashBotReview } from "../workers/auth/src/cash.js";
@@ -338,7 +338,7 @@ test("дуель: ставки блокуються, переможець отр
   assert.equal((await bal(a)) + (await bal(b)) + (await bal(c)), 1600 - 40);
 });
 
-test("каса: гроші рухаються лише після підтвердження, один раз, і вивід — не більше, ніж є", async () => {
+test("каса: поповнення — лише після підтвердження й один раз; вивід — не більше, ніж є", async () => {
   const env = { GAME_DB: d1() }, bot = async () => ({ status: 200, data: { ok: true } });
   const cash = (m, p, b, u) => handleCash(env, m, "/contracts/cash/" + p, b, u, bot);
   const store = d1ContractsStore(env.GAME_DB), bal = async () => (await store.wallet(member.id)).balance;
@@ -354,14 +354,130 @@ test("каса: гроші рухаються лише після підтвер
   assert.equal((await cash("POST", "request", { kind: "withdraw", amount: 600 }, member)).data.error, "insufficient");
   const out = (await cash("POST", "request", { kind: "withdraw", amount: 400 }, member)).data.id;
   assert.equal((await cash("POST", "request", { kind: "withdraw", amount: 200 }, member)).data.error, "insufficient");
-  assert.equal(await bal(), 500);
-  // поки заявка чекала, гроші витратили — підтвердити не можна, відхилити можна; рахунок не чіпаємо
-  await store.credit([{ userId: member.id, userName: "Member", amount: -300, kind: "shop", ref: "spent" }]);
-  assert.equal((await cash("POST", "review", { id: out, accept: true }, lead)).data.error, "insufficient");
+  assert.equal(await bal(), 100);
+  assert.equal((await cash("GET", "state", null, lead)).data.queue[0].balance, 500);   // керівник бачить рахунок до цієї заявки
+  await store.credit([{ userId: member.id, userName: "Member", amount: -100, kind: "shop", ref: "spent" }]);
   assert.equal((await cash("POST", "review", { id: out, accept: false }, lead)).status, 200);
-  assert.equal(await bal(), 200);
+  assert.equal(await bal(), 400);
   // кнопка в Discord (бот) — той самий шлях
   const out2 = (await cash("POST", "request", { kind: "withdraw", amount: 200 }, member)).data.id;
   const viaBot = { id: out2, accept: true, reviewer_id: lead.id, reviewer_name: "Lead" };
-  assert.deepEqual([(await cashBotReview(env, viaBot)).status, (await cashBotReview(env, viaBot)).data.error, await bal()], [200, "already_reviewed", 0]);
+  assert.deepEqual([(await cashBotReview(env, viaBot)).status, (await cashBotReview(env, viaBot)).data.error, await bal()], [200, "already_reviewed", 200]);
+});
+
+test("керівництво: вручну змінити баланс учасника не можна", async () => {
+  const env = { GAME_DB: d1() };
+  const h = {
+    getSession: async () => ({ user: lead }), json: (_r, _e, data, status = 200) => ({ data, status }),
+    callCabinet: async () => ({ status: 200, data: { ok: true, access: true, leadership: true } }),
+  };
+  const url = new URL("https://auth.test/contracts/manage");
+  const post = (body) => handleContracts(new Request(url, { method: "POST", body: JSON.stringify(body) }), env, url, h);
+  const r = await post({ action: "balance", target_id: member.id, target_name: member.name, amount: 500, note: "тест" });
+  assert.deepEqual([r.status, r.data.error], [400, "invalid_action"]);
+  assert.equal((await d1ContractsStore(env.GAME_DB).wallet(member.id)).balance, 0);
+});
+
+test("каса: гроші під заявку на вивід заблоковані — витратити їх, поки керівник видає готівку, не можна", async () => {
+  const env = { GAME_DB: d1() }, bot = async () => ({ status: 200, data: { ok: true } });
+  const cash = (p, b, u) => handleCash(env, "POST", "/contracts/cash/" + p, b, u, bot);
+  const store = d1ContractsStore(env.GAME_DB), bal = async () => (await store.wallet(member.id)).balance;
+  await store.credit([{ userId: member.id, userName: "Member", amount: 1000, kind: "contract", ref: "w1" }]);
+  // дві паралельні заявки на всю суму — проходить лише одна
+  const two = await Promise.all([1, 2].map(() => cash("request", { kind: "withdraw", amount: 1000 }, member)));
+  assert.deepEqual([two.map((r) => r.status).sort(), await bal()], [[200, 409], 0]);
+  const id = two.find((r) => r.status === 200).data.id;
+  // відхилили — гроші повертаються рівно один раз
+  assert.equal((await cash("review", { id, accept: false }, lead)).status, 200);
+  assert.equal((await cash("review", { id, accept: false }, lead2)).data.error, "already_reviewed");
+  assert.equal(await bal(), 1000);
+  // підтвердили — вдруге не списуємо
+  const ok = (await cash("request", { kind: "withdraw", amount: 400 }, member)).data.id;
+  assert.equal((await cash("review", { id: ok, accept: true }, lead)).status, 200);
+  assert.equal(await bal(), 600);
+  // не більше 3 заявок на розгляді, навіть якщо надіслати всі разом
+  const many = await Promise.all(Array.from({ length: 6 }, () => cash("request", { kind: "deposit", amount: 5, shot: "a".repeat(20) }, member)));
+  assert.equal(many.filter((r) => r.status === 200).length, 3);
+});
+
+test("каса: заявка на вивід, подана до блокування грошей, списується при підтвердженні й лише якщо грошей вистачає", async () => {
+  const env = { GAME_DB: d1() }, bot = async () => ({ status: 200, data: { ok: true } });
+  const review = (id, accept) => handleCash(env, "POST", "/contracts/cash/review", { id, accept }, lead, bot);
+  const store = d1ContractsStore(env.GAME_DB), bal = async () => (await store.wallet(member.id)).balance;
+  await store.credit([{ userId: member.id, userName: "Member", amount: 500, kind: "contract", ref: "w1" }]);
+  await handleCash(env, "GET", "/contracts/cash/state", null, lead, bot);
+  for (const [id, amount] of [["old1", 300], ["old2", 300], ["old3", 50]])
+    await env.GAME_DB.prepare("INSERT INTO cash_requests (id, user_id, kind, amount, ts) VALUES (?, ?, 'withdraw', ?, 1)").bind(id, member.id, amount).run();
+  assert.equal((await review("old1", true)).status, 200);
+  assert.equal((await review("old2", true)).data.error, "insufficient");
+  assert.equal((await review("old3", false)).status, 200);
+  assert.equal(await bal(), 200);
+});
+
+test("звіт: перевірений не видалити; без списку сімʼї — лише від себе", async () => {
+  const store = d1ContractsStore(d1()), api = createContractsApi(store);
+  const contractId = (await api("GET", "/contracts/state", null, member)).data.contracts[0].id;
+  const send = (shares) => api("POST", "/contracts/report", { contractId, shots: ["a".repeat(20)], participants: Object.keys(shares), shares }, member);
+  assert.equal((await send({ [member.id]: 10, 999999: 90 })).data.error, "bad_shares");
+  const { id } = (await send({ [member.id]: 100 })).data.report;
+  await api("POST", "/contracts/review", { id, accept: true, profit: 1000, payoutPct: 75 }, lead);
+  assert.equal((await api("POST", "/contracts/report/delete", { id }, lead)).status, 409);
+  assert.equal((await store.getReport(id)).status, "accepted");
+});
+
+test("права: керівника зняли — гроші він не рухає одразу, а не через 10 хвилин кешу", async () => {
+  const env = { GAME_DB: d1() }; let leadership = true;
+  const h = {
+    getSession: async () => ({ user: lead }), json: (_r, _e, data, status = 200) => ({ data, status }),
+    callCabinet: async () => ({ status: 200, data: { ok: true, access: true, leadership } }),
+  };
+  const post = (path) => { const url = new URL("https://auth.test" + path); return handleContracts(new Request(url, { method: "POST", body: '{"id":"x"}' }), env, url, h); };
+  assert.equal((await post("/contracts/cash/review")).status, 404);
+  leadership = false;
+  for (const path of ["/contracts/cash/review", "/contracts/review", "/contracts/manage", "/contracts/shop/item"]) assert.equal((await post(path)).status, 403, path);
+});
+
+test("собі не схвалює ніхто, крім голови (OWNER_ID): каса на сайті й у Discord, звіти, видача в магазині", async () => {
+  const env = { GAME_DB: d1(), OWNER_ID: lead2.id }, bot = async () => ({ status: 200, data: { ok: true } });
+  const cash = (p, b, u) => handleCash(env, "POST", "/contracts/cash/" + p, b, u, bot);
+  const deposit = async (u) => (await cash("request", { kind: "deposit", amount: 500, shot: "a".repeat(20) }, u)).data.id;
+  const store = d1ContractsStore(env.GAME_DB), bal = async (u) => (await store.wallet(u.id)).balance;
+  const own = await deposit(lead);
+  assert.equal((await cash("review", { id: own, accept: true }, lead)).data.error, "own_request");
+  assert.equal((await cashBotReview(env, { id: own, accept: true, reviewer_id: lead.id, reviewer_name: "Lead" })).data.error, "own_request");
+  assert.equal(await bal(lead), 0);
+  assert.equal((await cash("review", { id: own, accept: true }, lead2)).status, 200);
+  assert.equal((await cash("review", { id: await deposit(lead2), accept: true }, lead2)).status, 200);
+  assert.deepEqual([await bal(lead), await bal(lead2)], [500, 500]);
+  const head = { ...lead2, owner: true };
+  // звіт: керівник серед учасників, хоч подав його інший
+  const api = createContractsApi(store, { listMembers: () => [lead, lead2, member] });
+  const contractId = (await api("GET", "/contracts/state", null, member)).data.contracts[0].id;
+  const { id } = (await api("POST", "/contracts/report", { contractId, shots: ["a".repeat(20)], participants: [lead.id, lead2.id], shares: { [member.id]: 0, [lead.id]: 50, [lead2.id]: 50 } }, member)).data.report;
+  const accept = (u) => api("POST", "/contracts/review", { id, accept: true, profit: 100, payoutPct: 100 }, u);
+  assert.equal((await accept(lead)).data.error, "own_request");
+  assert.equal((await accept(head)).status, 200);
+  // магазин — через справжній маршрут воркера (owner визначає він сам за OWNER_ID)
+  const shop = (path, body, user) => {
+    const url = new URL("https://auth.test/contracts/shop/" + path);
+    return handleContracts(new Request(url, { method: "POST", body: JSON.stringify(body) }), env, url, {
+      getSession: async () => ({ user }), json: (_r, _e, data, status = 200) => ({ data, status }),
+      callCabinet: async () => ({ status: 200, data: { ok: true, access: true, leadership: true } }),
+    });
+  };
+  const { item } = (await shop("item", { item: { title: "X", price: 1 } }, lead)).data;
+  const buy = async (u) => (await shop("buy", { itemId: item.id, price: 1 }, u)).data.order.id;
+  const mine = await buy(lead);
+  assert.equal((await shop("deliver", { id: mine }, lead)).data.error, "own_request");
+  assert.equal((await shop("deliver", { id: mine }, lead2)).status, 200);
+  assert.equal((await shop("deliver", { id: await buy(lead2) }, lead2)).status, 200);
+});
+
+test("запрошення: за одну людину платимо один раз, навіть якщо вдруге її запросив інший", async () => {
+  const db = d1(), rates = { piar: { amount: 100, since: Date.UTC(2026, 0, 1) } };
+  const inv = [{ id: "300001", name: "New", in_family: true, join_date: "05.05.2026" }];
+  const pay = (id) => settleInvites(db, [{ id, name: id, dept: "piar", invites: inv }], rates);
+  await mgLog(db, lead, "test", null, {});
+  await d1ContractsStore(db).wallet("-");
+  assert.deepEqual([await pay("200001"), await pay("200001"), await pay("200002")], [1, 0, 0]);
 });

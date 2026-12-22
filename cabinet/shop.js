@@ -1,6 +1,6 @@
 // Магазин сімʼї (кабінет → вкладка «Магазин»): учасники купують за долари з рахунку, керівництво видає в грі.
 // API auth.family-castro.com/contracts/shop/*; у демо на localhost (?demo=1) — те саме ядро (shop-core.js) з localStorage.
-import { createShopApi, SHOP_CATEGORIES, SHOP_MAX_QTY } from "./shop-core.js?v=20261205e";
+import { createShopApi, SHOP_CATEGORIES, SHOP_MAX_QTY } from "./shop-core.js?v=20261222a";
 
 const API = "https://auth.family-castro.com";
 const root = document.getElementById("cbShop");
@@ -11,7 +11,7 @@ const money = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("uk-UA").re
 const dt = (ms) => new Date(ms).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const ERR = {
   insufficient: "Не вистачає грошей на рахунку", out_of_stock: "Цього товару вже немає в наявності", limit_reached: "Ти вже купив максимум цього товару",
-  price_changed: "Ціна чи товар щойно змінились — глянь ще раз", item_gone: "Цей товар уже прибрали з магазину", already_handled: "Замовлення вже оброблене",
+  price_changed: "Ціна чи товар щойно змінились — глянь ще раз", item_gone: "Цей товар уже прибрали з магазину", own_request: "Своє замовлення має видати інший керівник", already_handled: "Замовлення вже оброблене",
   forbidden: "Це може тільки керівництво", title_required: "Вкажи назву", bad_price: "Вкажи ціну більше 0", no_access: "Доступ лише для членів сімʼї",
   unauthorized: "Сесія закінчилась — увійди знову", bot_unreachable: "Бот сімʼї не відповідає — спробуй ще раз", network: "Немає звʼязку з сервером",
 };
@@ -84,7 +84,7 @@ if (isDemo) {
     save();
   }
   const handle = createShopApi(store, {});
-  const user = { id: ME, name: "Dominic Castro", lead: true };
+  const user = { id: ME, name: "Dominic Castro", lead: true, owner: true };
   call = async (m, p, b) => { const { data } = await handle(m, p, b ? cl(b) : null, user); if (!data.ok) throw new Error(data.error); return data; };
 } else {
   call = async (method, path, body) => {
@@ -325,7 +325,7 @@ root.addEventListener("click", (e) => {
   }
   if (d.shdone) {
     const o = S.queue.find((x) => x.id === d.shdone); if (!o) return;
-    if (confirm(`Підтвердити, що ${o.userName} отримав «${o.title}${o.qty > 1 ? ` × ${o.qty}` : ""}» у грі?`)) act(() => call("POST", "/contracts/shop/deliver", { id: o.id }), "Позначено як видане");
+    if (confirm(`Позначити «${o.title}${o.qty > 1 ? ` × ${o.qty}` : ""}» для ${o.userName} як видане?\nПознач ДО передачі товару в грі: після цього покупець уже не скасує замовлення й не поверне гроші.`)) act(() => call("POST", "/contracts/shop/deliver", { id: o.id }), "Позначено як видане");
     return;
   }
   if (d.shedit) { itemEditor(item(d.shedit)); return; }

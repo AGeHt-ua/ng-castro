@@ -126,7 +126,6 @@
     const pts = $("cbPoints");
     pts.dataset.count = String(Math.max(0, w.balance || 0));
     countUp(pts);
-    $("cbPlace").textContent = w.place ? `#${w.place} з ${w.ranked} у ТОПі` : "";
     const earned = document.querySelector('[data-wallet="earned"] b');
     if (earned) { earned.dataset.count = String(w.earned || 0); countUp(earned); }
     const place = document.querySelector('[data-wallet="place"]');
@@ -195,7 +194,6 @@
 
     // Рахунок у доларах і топ заробітку — з /contracts/wallet (loadWallet), тут лише заготовки.
     $("cbPoints").dataset.count = "0";
-    $("cbPlace").textContent = "";
 
     const days = s.days_in_family;
     const tiles = [

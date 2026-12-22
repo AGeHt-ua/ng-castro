@@ -3,7 +3,7 @@
 // Керівництво перевіряє: прийнято → відсоток відділу від прибутку ділиться між учасниками за їхніми відсотками
 // й зараховується на рахунок у доларах; бот пише в Discord.
 // На сайті — API auth.family-castro.com/contracts/*, у демо на localhost (?demo=1) — те саме ядро з localStorage.
-import { createContractsApi, payoutPctOf, splitPayout } from "./contracts-core.js?v=20261204d";
+import { createContractsApi, payoutPctOf, splitPayout } from "./contracts-core.js?v=20261222b";
 
 const API = "https://auth.family-castro.com";
 const root = document.getElementById("cbContracts");
@@ -18,7 +18,7 @@ const money = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("uk-UA").re
 const fmt = (n) => (Number(n) || 0).toLocaleString("uk-UA", { maximumFractionDigits: 1 });
 const dt = (ms) => new Date(ms).toLocaleString("uk-UA", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const ERR = {
-  forbidden: "Це може тільки керівництво", shot_required: "Додайте хоча б один скріншот з гри", already_reviewed: "Звіт уже перевірили",
+  forbidden: "Це може тільки керівництво", shot_required: "Додайте хоча б один скріншот з гри", own_request: "У звіті є ти — прийняти його має інший керівник", already_reviewed: "Звіт уже перевірили",
   no_access: "Доступ лише для членів сімʼї", unauthorized: "Сесія закінчилась — увійдіть знову", too_big: "Скріншот завеликий",
   bad_type: "Підтримуються лише JPG, PNG, WEBP", bot_unreachable: "Бот сімʼї не відповідає — спробуйте ще раз",
   bad_shares: "Відсотки учасників мають разом давати 100 %",
@@ -65,7 +65,7 @@ if (isDemo) {
   const MEMBERS = ["Aileen Castro", "Nice Castro", "Kevin Castro", "Sem Castro", "Kaluvan Castro", "Maks Castro", "Oleh Castro"]
     .map((name, i) => ({ id: String(100000 + i), name }));
   const handle = createContractsApi(store, { listMembers: async () => [{ id: "916397417421738034", name: "Dominic Castro" }, ...MEMBERS], onReport: async () => {}, onReview: async () => {} });
-  const user = { id: "916397417421738034", name: "Dominic Castro", lead: true };
+  const user = { id: "916397417421738034", name: "Dominic Castro", lead: true, owner: true };
   call = async (m, p, b) => { const { data } = await handle(m, p, b ? cl(b) : null, user); if (!data.ok) throw new Error(data.error); return data; };
   uploadShot = async (blob) => {
     const url = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });

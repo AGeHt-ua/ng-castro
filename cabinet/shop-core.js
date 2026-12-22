@@ -113,6 +113,7 @@ export function createShopApi(store, opts = {}) {
       needLead(u);
       if (!idOk(b?.id)) fail(400, "bad_request");
       const o = (await store.getOrder(b.id)) || fail(404, "not_found");
+      if (o.userId === u.id && !u.owner) fail(403, "own_request");   // своє замовлення видає інший керівник (виняток — голова сімʼї)
       if (o.status !== "pending") fail(409, "already_handled");
       const note = str(b.note, 200);
       if (!(await store.deliver(o.id, { status: "done", reason: note, handledBy: str(u.name, 60), handledAt: now() }))) fail(409, "already_handled");
