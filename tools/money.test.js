@@ -481,3 +481,148 @@ test("запрошення: за одну людину платимо один �
   await d1ContractsStore(db).wallet("-");
   assert.deepEqual([await pay("200001"), await pay("200001"), await pay("200002")], [1, 0, 0]);
 });
+
+// ---- блекджек проти дилера ----
+import { score, isBlackjack, settle, newDeck, createBlackjackApi, BLACKJACK_MAX_BET } from "../cabinet/blackjack-core.js";
+import { d1BlackjackStore } from "../workers/auth/src/blackjack.js";
+
+const cards = (s) => (s ? s.split(" ") : []);
+const bjId = (n) => `hand-${String(n).padStart(16, "0")}`;
+// Стіл із підкладеною колодою: порядок роздачі — гравець, дилер (відкрита), гравець, дилер (закрита), далі добір.
+async function bjTable(money = 1000) {
+  const db = d1(), store = d1BlackjackStore(db);
+  let next = "";
+  const api = createBlackjackApi(store, { deck: () => cards(next) });
+  if (money) await d1ContractsStore(db).credit([{ userId: member.id, userName: "Member", amount: money, kind: "manual", ref: "bj", note: "тест" }]);
+  return { db, store, bal: () => store.balance(member.id), state: () => api("GET", "/contracts/blackjack/state", null, member),
+    deal: (n, amount, deck, user = member) => { next = deck; return api("POST", "/contracts/blackjack/deal", { id: bjId(n), amount }, user); },
+    act: (n, act, ver, user = member) => api("POST", "/contracts/blackjack/act", { id: bjId(n), act, ver }, user) };
+}
+
+test("блекджек: очки — туз 11 або 1, картинки по 10; колода — 52 різні карти", () => {
+  for (const [hand, total] of [["AS KD", 21], ["AS AD", 12], ["AS AD AH AC", 14], ["AS 9D AH", 21], ["AS 6D KH", 17], ["TS JD QH", 30], ["AS 5D 5H", 21], ["AS KD QH", 21], ["9S 8D", 17]]) assert.equal(score(cards(hand)), total, hand);
+  assert.equal(isBlackjack(cards("AS TD")), true);
+  assert.equal(isBlackjack(cards("7S 7D 7H")), false);
+  const deck = newDeck();
+  assert.equal(new Set(deck).size, 52);
+  assert.notDeepEqual(newDeck(), deck);
+});
+
+test("блекджек: виплати — 3:2, ×2, нічия повертає ставку", () => {
+  const r = (p, d, stake = 100) => { const x = settle(cards(p), cards(d), stake); return [x.result, x.payout]; };
+  assert.deepEqual(r("AS KD", "9S 9D"), ["blackjack", 250]);
+  assert.deepEqual(r("AS KD", "7S 7D 7H"), ["blackjack", 250]);      // звичайні 21 слабші за блекджек
+  assert.deepEqual(r("AS KD", "AH QD"), ["push", 100]);
+  assert.deepEqual(r("7S 7D 7H", "AH QD"), ["lose", 0]);
+  assert.deepEqual(r("AS KD", "9S 9D", 15), ["blackjack", 37]);       // 22,5 → 22: пів долара не платимо
+  assert.deepEqual(r("KS 9D", "KD 8H"), ["win", 200]);
+  assert.deepEqual(r("KS 2D", "KD 6H 9S"), ["win", 200]);
+  assert.deepEqual(r("KS 8D", "KD 8H"), ["push", 100]);
+  assert.deepEqual(r("KS 7D", "KD 8H"), ["lose", 0]);
+  assert.deepEqual(r("KS 7D 9H", "KD 6H 9S"), ["bust", 0]);           // перебір програє, хоч би що було в дилера
+});
+
+test("блекджек: ставка — ціле число до межі й не більше рахунку; id обовʼязковий", async () => {
+  const t = await bjTable(500), deck = "KS 6D 9S KD 5H";
+  for (const amount of [0, -5, 1.5, "100", null, BLACKJACK_MAX_BET + 1]) assert.equal((await t.deal(1, amount, deck)).data.error, "bad_amount");
+  assert.equal((await t.deal(1, 501, deck)).data.error, "insufficient");
+  assert.equal((await t.state()).data.hand, null);                    // без грошей роздачі немає
+  assert.equal(await t.bal(), 500);
+  const api = createBlackjackApi(t.store);
+  assert.equal((await api("POST", "/contracts/blackjack/deal", { amount: 10 }, member)).status, 400);
+  assert.equal((await api("POST", "/contracts/blackjack/deal", { id: bjId(1), amount: 10 }, null)).status, 401);
+});
+
+test("блекджек: закрита карта й колода не виходять назовні; роздача відновлюється; хід — лише власника", async () => {
+  const t = await bjTable(), dealt = await t.deal(1, 100, "KS 6D 5S 9D 2H 3C 8H");
+  const { hand, balance } = dealt.data;
+  assert.equal(balance, 900);                                         // ставку списано одразу
+  assert.deepEqual([hand.player, hand.dealer, hand.playerScore, hand.dealerScore], [cards("KS 5S"), ["6D"], 15, 6]);
+  const restored = (await t.state()).data;                            // «перезавантажили сторінку»
+  assert.deepEqual(restored.hand, hand);
+  const hit = await t.act(1, "hit", 0);
+  for (const r of [dealt, { data: restored }, hit]) assert.doesNotMatch(JSON.stringify(r.data), /9D|3C|8H|deck/);
+  assert.equal((await t.act(1, "stand", 1, lead)).status, 404);
+  assert.equal((await t.deal(1, 100, "", lead)).status, 404);
+  assert.equal((await t.act(1, "double", 1)).data.error, "no_double");
+  assert.equal((await t.deal(2, 100, "")).data.error, "hand_live");   // друга роздача — лише після першої
+  const end = (await t.act(1, "stand", 1)).data;                      // 17 проти 6+9+3 = 18
+  assert.deepEqual([end.hand.result, end.hand.dealer, end.balance], ["lose", cards("6D 9D 3C"), 900]);
+  assert.equal((await t.state()).data.hand, null);
+});
+
+test("блекджек: дилер добирає до 16 і стоїть на мʼяких 17; 21 і перебір закінчують роздачу самі", async () => {
+  const t = await bjTable();
+  let r = (await (await t.deal(1, 100, "KS AD 8S 6D 5H"), t.act(1, "stand", 0))).data;
+  assert.deepEqual([r.hand.dealer.length, r.hand.dealerScore, r.hand.result, r.balance], [2, 17, "win", 1100]);
+  await t.deal(2, 100, "KS 6D 5S KD 6H 9C"); r = (await t.act(2, "hit", 0)).data;      // 21 — далі ходить дилер: 16 + 9
+  assert.deepEqual([r.hand.playerScore, r.hand.dealerScore, r.hand.result, r.balance], [21, 25, "win", 1200]);
+  await t.deal(3, 100, "KS 6D 5S KD KH 9C"); r = (await t.act(3, "hit", 0)).data;      // перебір — дилер не добирає
+  assert.deepEqual([r.hand.result, r.hand.dealer, r.balance], ["bust", cards("6D KD"), 1100]);
+  r = (await t.deal(4, 100, "AS 6D KS KD")).data;
+  assert.deepEqual([r.hand.status, r.hand.result, r.balance], ["done", "blackjack", 1250]);
+  r = (await t.deal(5, 100, "9S AD KS KD")).data;
+  assert.deepEqual([r.hand.status, r.hand.result, r.balance], ["done", "lose", 1150]);
+  r = (await t.deal(6, 100, "AS AD KS KD")).data;
+  assert.deepEqual([r.hand.result, r.balance], ["push", 1150]);
+  const wallet = await d1ContractsStore(t.db).wallet(member.id);
+  assert.equal(wallet.earned, 0);                                     // на ТОП заробітку гра не впливає
+});
+
+test("блекджек: подвоєння — друга ставка, одна карта; без грошей — ні", async () => {
+  const t = await bjTable(250);
+  await t.deal(1, 100, "6S 6D 5S KD KH 2C");
+  const r = (await t.act(1, "double", 0)).data;                       // 21 проти 18
+  assert.deepEqual([r.hand.stake, r.hand.playerScore, r.hand.result, r.hand.payout, r.balance], [200, 21, "win", 400, 450]);
+  await t.deal(2, 300, "6S 9D 5S KD KH");
+  assert.equal((await t.act(2, "double", 0)).data.error, "insufficient");
+  assert.equal(await t.bal(), 150);
+  assert.equal((await t.state()).data.hand.canDouble, true);          // роздача жива, можна грати далі
+  assert.equal((await t.act(2, "stand", 0)).data.hand.result, "lose");
+});
+
+test("блекджек: повторні й паралельні запити не списують і не платять двічі", async () => {
+  const t = await bjTable();
+  const count = (kind) => t.db.prepare("SELECT COUNT(*) AS n FROM ct_ledger WHERE ref LIKE ?").bind(kind + ":%").first().then((r) => r.n);
+  // та сама роздача двічі одночасно й ще раз згодом
+  const twin = await Promise.all([t.deal(1, 400, "6S 6D 5S KD KH 2C"), t.deal(1, 400, "6S 6D 5S KD KH 2C")]);
+  assert.deepEqual(twin.map((r) => r.status), [200, 200]);
+  assert.deepEqual(twin[0].data.hand, twin[1].data.hand);
+  assert.equal(await t.bal(), 600);
+  assert.equal((await t.deal(1, 400, "")).data.balance, 600);
+  // подвоєння, «ще» й «досить» одночасно: спрацьовує одне, решта бачить його підсумок
+  const race = await Promise.all([t.act(1, "double", 0), t.act(1, "double", 0), t.act(1, "stand", 0), t.act(1, "hit", 0)]);
+  const last = (await t.act(1, "stand", 0)).data;
+  assert.ok(race.every((r) => r.status === 200));
+  assert.equal(last.hand.ver, 1);
+  assert.equal(last.balance, 1000 - last.hand.stake + (last.hand.payout || 0));
+  assert.deepEqual([await count("blackjack"), await count("blackjack-double"), await count("blackjack-win")], [1, last.hand.stake / 400 - 1, last.hand.payout ? 1 : 0]);
+  if (last.hand.status === "live") await t.act(1, "stand", 1);
+  // дві різні роздачі одночасно: незавершена лише одна, списано одну ставку
+  const before = await t.bal();
+  const two = await Promise.all([t.deal(2, 100, "KS 6D 5S 9D"), t.deal(3, 100, "KS 6D 5S 9D")]);
+  assert.deepEqual(two.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(await t.bal(), before - 100);
+});
+
+test("блекджек: хто програв перегони за хід, чужої виплати не запише", async () => {
+  const t = await bjTable();
+  await t.deal(1, 100, "KS 6D 5S KD 9H 2C");
+  const a = await t.store.live(member.id), b = structuredClone(a);
+  assert.equal(await t.store.save({ ...a, status: "done", result: "bust", payout: 0, resolvedAt: 5 }, 0), true);
+  assert.equal(await t.store.save({ ...b, status: "done", result: "win", payout: 200, resolvedAt: 5 }, 0), false);
+  assert.equal(await t.bal(), 900);
+});
+
+test("блекджек: маршрут воркера — потрібен вхід, гроші з рахунку ct_ledger", async () => {
+  const env = { GAME_DB: d1() }; let session = { user: { id: "500001", name: "Player" } };
+  const h = { getSession: async () => session, json: (_r, _e, data, status = 200) => ({ data, status }), callCabinet: async () => ({ status: 200, data: { ok: true, access: true, leadership: false } }) };
+  const post = (body) => { const url = new URL("https://auth.test/contracts/blackjack/deal"); return handleContracts(new Request(url, { method: "POST", body: JSON.stringify(body) }), env, url, h); };
+  await d1ContractsStore(env.GAME_DB).credit([{ userId: "500001", userName: "Player", amount: 100, kind: "manual", ref: "x", note: "" }]);
+  const r = await post({ id: bjId(1), amount: 100 });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.balance, r.data.hand.payout || 0);
+  assert.equal((await post({ id: bjId(2), amount: 100_000 })).data.error, "bad_amount");
+  session = null;
+  assert.equal((await post({ id: bjId(3), amount: 10 })).status, 401);
+});

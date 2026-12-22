@@ -7,7 +7,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 // Моделі: чоловік у костюмі (скелет без анімацій, у T-позі — позу ставимо самі), револьвер Colt SAA (текстури стиснуті з оригіналу)
 // і дівчина Red Techwear Girl (автор FERUL, CGTrader): оригінал без скелета — полегшено, скелет із тими самими назвами кісток додано скриптом.
-const MODELS = ["/assets/models/Action_suit_model_man.glb?v=1", "/assets/models/colt_saa.glb?v=1", "/assets/models/red_techwear_girl.glb?v=3"];
+const MODELS = ["/assets/models/Action_suit_model_man.glb?v=1", "/assets/models/colt_saa.glb?v=1", "/assets/models/red_techwear_girl.glb?v=4"];
 let modelPromise = null;
 const loadModels = () => (modelPromise ||= Promise.all(MODELS.map((u) => new GLTFLoader().loadAsync(u))).catch((e) => { modelPromise = null; throw e; }));
 
@@ -301,7 +301,7 @@ export function createDuelScene(canvas, { me = -1 } = {}) {
     gun.add(revolver); gun.userData = revolver.userData;
     [-1, 1].forEach((side, s) => {
       const root = new THREE.Group(), model = cloneSkinned((s ? girl : man).scene);   // ліворуч — чоловік, праворуч — дівчина
-      model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+      model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material.map) o.material.map.anisotropy = 8; } });   // текстура чітка й під кутом
       root.add(model); scene.add(root); root.updateMatrixWorld(true);
       const bone = (n) => model.getObjectByName(n);
       const spine = ["Spine", "Spine1", "Spine2"].map((n) => joint(bone(n), AX, AZ)), head_ = joint(bone("Head"), AX, AZ);

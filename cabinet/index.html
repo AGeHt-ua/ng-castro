@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/auth.css?v=20261221s">
   <link rel="stylesheet" href="/profile.css?v=20261221s">
   <link rel="stylesheet" href="/castro.css?v=20261221u">
-  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261222o">
+  <link rel="stylesheet" href="/cabinet/cabinet.css?v=20261223b">
   <link rel="stylesheet" href="/map/map.css?v=20261222e">
   <link rel="stylesheet" href="/cabinet/ng.css?v=20261221s">
   <link rel="stylesheet" href="/page-transition.css?v=20261221s">
@@ -210,7 +210,7 @@
       <header class="cb-section-head">
         <span class="cb-eyebrow">Ігри сімʼї</span>
         <h2>Ігри</h2>
-        <p>Власна гра CASTRO: будуй імперію в 3D, прокачуй бізнеси й змагайся з усією сімʼєю. А в рулетці й дуелі можна ризикнути грошима з рахунку.</p>
+        <p>Власна гра CASTRO: будуй імперію в 3D, прокачуй бізнеси й змагайся з усією сімʼєю. А в рулетці, блекджеку й дуелі можна ризикнути грошима з рахунку.</p>
       </header>
       <a class="cb-play" href="/cabinet/game/">
         <span class="cb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -232,6 +232,16 @@
           <span class="cb-play__btn">▶ Грати</span>
         </span>
         <span class="cb-play__wheel" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="cb-play cb-play--roulette cb-play--blackjack" data-blackjack>
+        <span class="cb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="cb-play__body">
+          <span class="cb-play__tag">Казино • 3D • на гроші з рахунку</span>
+          <span class="cb-play__title">БЛЕКДЖЕК<b>21</b></span>
+          <span class="cb-play__text">Збери 21 або обіграй дилера. Блекджек платить 3 до 2, нічия повертає ставку, а на перших двох картах можна подвоїти.</span>
+          <span class="cb-play__btn">▶ Грати</span>
+        </span>
+        <span class="cb-play__cards" aria-hidden="true"><i>A<br>♠︎</i><i>K<br>♥︎</i></span>
       </button>
       <button type="button" class="cb-play cb-play--roulette cb-play--duel" data-duel>
         <span class="cb-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -315,14 +325,15 @@
 <script src="/auth.js?v=20260926" defer></script>
 <script src="/profile.js?v=20261116" defer></script>
 <script src="/castro.js?v=20260926f"></script>
-<script src="/cabinet/cabinet.js?v=20261222j"></script>
+<script src="/cabinet/cabinet.js?v=20261223b"></script>
 <script type="module" src="/cabinet/board.js?v=20261222f"></script>
 <script type="module" src="/cabinet/contracts.js?v=20261222a"></script>
-<script type="module" src="/cabinet/staff.js?v=20261222j"></script>
+<script type="module" src="/cabinet/staff.js?v=20261223b"></script>
 <script type="module" src="/cabinet/cash.js?v=20261222a"></script>
-<script type="module" src="/cabinet/shop.js?v=20261222i"></script>
-<script type="module" src="/cabinet/game/minigames/roulette.js?v=20261222a"></script>
-<script type="module" src="/cabinet/game/minigames/duel.js?v=20261222b"></script>
+<script type="module" src="/cabinet/shop.js?v=20261223b"></script>
+<script type="module" src="/cabinet/game/minigames/roulette.js?v=20261223b"></script>
+<script type="module" src="/cabinet/game/minigames/blackjack.js?v=20261223b"></script>
+<script type="module" src="/cabinet/game/minigames/duel.js?v=20261223b"></script>
 <script type="module" src="/cabinet/game/fullscreen.js?v=1"></script>
 <script type="module" src="/cabinet/ng.js?v=20261218a"></script>
 <script src="/cursor.js?v=20260926"></script>

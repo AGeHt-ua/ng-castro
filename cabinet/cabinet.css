@@ -1380,3 +1380,40 @@ html:has(dialog.is-full[open]){ overflow:hidden; }
   .dl.is-full .dl__stage > .dl__stagebtns{ flex-direction:column; }
   .dl.is-full .dl__respin{ background:rgba(0,0,0,.6); }
 }
+
+/* ---------- Блекджек (вкладка «Ігри») ---------- */
+.cb-play--blackjack{ background:radial-gradient(ellipse 60% 90% at 85% 50%, rgba(143,15,30,.45), transparent 70%), linear-gradient(120deg, #0d0d11, #16080b); }
+.cb-play__cards{ position:relative; z-index:1; flex:none; width:min(170px, 26vw); aspect-ratio:1; }
+.cb-play__cards i{ position:absolute; left:0; top:12%; display:grid; place-items:center; width:52%; height:76%; border-radius:8px; background:#f7f3ea; color:#141418; font:400 clamp(24px, 3.4vw, 40px)/1.15 var(--c-display); text-align:center; box-shadow:0 10px 26px rgba(0,0,0,.6); transform:rotate(-12deg); transition:transform .35s; }
+.cb-play__cards i + i{ left:46%; color:#c8102e; transform:rotate(9deg); }
+.cb-play--blackjack:hover .cb-play__cards i{ transform:rotate(-19deg) translateX(-6px); }
+.cb-play--blackjack:hover .cb-play__cards i + i{ transform:rotate(16deg) translateX(6px); }
+.bj__table{ position:relative; display:grid; gap:14px; padding:16px; background:radial-gradient(ellipse at 50% 40%, #6a1020, #2c060d); border:1px solid rgba(242,193,78,.45); }
+.bj__table canvas{ display:none; width:100%; aspect-ratio:16 / 9; background:#060608; }
+.bj__hand p{ margin:0 0 8px; font:800 12px/1 var(--c-body); letter-spacing:.14em; text-transform:uppercase; }
+.bj__hand b{ color:var(--cb-gold); font-size:16px; letter-spacing:0; }
+.bj__hand ul{ display:flex; flex-wrap:wrap; gap:8px; min-height:92px; margin:0; padding:0; list-style:none; }
+.bj__card{ position:relative; display:grid; place-content:center; justify-items:center; gap:4px; width:64px; height:92px; border-radius:6px; background:#f7f3ea; color:#141418; box-shadow:0 4px 10px rgba(0,0,0,.45); }
+.bj__card b{ color:inherit; font:400 28px/1 var(--c-display); } .bj__card i{ font:normal 28px/1 serif; }
+.bj__card.is-red{ color:#c8102e; }
+.bj__card.is-back{ background:repeating-linear-gradient(45deg, #8f0f1e 0 6px, #6f0a16 6px 12px); border:4px solid #f7f3ea; box-sizing:border-box; }
+.bj__table.is-3d{ padding:0; border-color:var(--cb-line); background:none; }
+.bj__table.is-3d canvas{ display:block; }
+.bj__table.is-3d .bj__hand{ position:absolute; left:10px; pointer-events:none; }
+.bj__table.is-3d .bj__hand--dealer{ top:10px; } .bj__table.is-3d .bj__hand--player{ bottom:10px; }
+.bj__table.is-3d .bj__hand p{ display:flex; align-items:center; gap:8px; min-height:18px; margin:0; padding:7px 10px; background:rgba(0,0,0,.65); border-left:3px solid var(--cb-gold); }
+.bj__table.is-3d .bj__hand ul{ position:absolute; width:1px; height:1px; min-height:0; overflow:hidden; clip-path:inset(50%); }
+.bj__table.is-3d.is-moving .bj__hand b{ visibility:hidden; }
+.bj__msg{ min-height:1.5em; }
+.bj__acts{ display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+.bj__acts[hidden], .bj .rl__form[hidden]{ display:none; }
+.bj__acts .ct-btn{ min-height:46px; }
+.bj .ct-btn:disabled{ opacity:.45; cursor:not-allowed; }
+.bj .ct-btn:focus-visible, .bj .rl__chips button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
+.bj.is-full .bj__table.is-3d canvas{ aspect-ratio:auto; height:min(56dvh, 60vw); }
+@media (max-width:640px){
+  .bj__table canvas{ aspect-ratio:1; }
+  .bj__acts .ct-btn{ padding-inline:6px; letter-spacing:.06em; }
+  .cb-play__cards{ width:110px; }
+}
+@media (prefers-reduced-motion:reduce){ .cb-play__cards i{ transition:none; } }

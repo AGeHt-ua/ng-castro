@@ -145,6 +145,7 @@
     try { ledger = ledger.concat(JSON.parse(localStorage.getItem("castro.shop.demo.v1"))?.ledger || []); } catch {}   // демо-магазин
     try { ledger = ledger.concat(JSON.parse(localStorage.getItem("castro.roulette.demo.v1"))?.ledger || []); } catch {}   // демо-рулетка
     try { ledger = ledger.concat(JSON.parse(localStorage.getItem("castro.duel.demo.v1"))?.ledger || []); } catch {}   // демо-дуелі
+    try { ledger = ledger.concat(JSON.parse(localStorage.getItem("castro.blackjack.demo.v1"))?.ledger || []); } catch {}   // демо-блекджек
     try { ledger = ledger.concat(JSON.parse(localStorage.getItem("castro.cash.demo.v1"))?.ledger || []); } catch {}   // демо-каса
     const m = new Map();
     for (const l of ledger) if (l.kind === "contract") { const x = m.get(l.userId) || { id: l.userId, name: l.userName, earned: 0 }; x.earned += l.amount; m.set(l.userId, x); }

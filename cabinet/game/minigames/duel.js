@@ -6,7 +6,7 @@
 import { createDuelApi, DUEL_MAX_BET, DUEL_FEE_PCT, DUEL_CHAMBERS, DUEL_TURN_MS, DUEL_SPINS } from "/cabinet/duel-core.js?v=20261221g";
 
 const API = "https://auth.family-castro.com";
-const SCENE = "/cabinet/game/minigames/duel-scene.js?v=20261222b";
+const SCENE = "/cabinet/game/minigames/duel-scene.js?v=20261223a";
 const isDemo = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get("demo");
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -32,8 +32,8 @@ if (isDemo) {
   const save = () => localStorage.setItem(KEY, JSON.stringify(s));
   const cl = (v) => JSON.parse(JSON.stringify(v));
   const row = (userId, userName, amount, ref, note, ts) => s.ledger.push({ userId, userName, amount, kind: "duel", ref, note, ts });
-  // мій баланс у демо = контракти + магазин + рулетка + дуелі; в інших грошей завжди вистачає
-  const balance = async (uid) => (uid !== me.id ? 1e9 : ["castro.contracts.demo.v3", "castro.shop.demo.v1", "castro.roulette.demo.v1"].flatMap((k) => read(k).ledger || []).concat(s.ledger)
+  // мій баланс у демо = контракти + магазин + решта ігор; в інших грошей завжди вистачає
+  const balance = async (uid) => (uid !== me.id ? 1e9 : ["castro.contracts.demo.v3", "castro.shop.demo.v1", "castro.roulette.demo.v1", "castro.blackjack.demo.v1"].flatMap((k) => read(k).ledger || []).concat(s.ledger)
     .filter((l) => l.userId === uid).reduce((a, l) => a + l.amount, 0));
   const store = {
     balance,

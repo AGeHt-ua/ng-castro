@@ -26,8 +26,8 @@ if (isDemo) {
   const KEY = "castro.roulette.demo.v1";
   const user = { id: "916397417421738034", name: "Dominic Castro" };
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k))?.ledger || []; } catch { return []; } };
-  // баланс у демо = рахунок демо-контрактів + демо-магазин + рулетка
-  const balance = async (uid) => ["castro.contracts.demo.v3", "castro.shop.demo.v1", "castro.duel.demo.v1", KEY].flatMap(read).filter((l) => l.userId === uid).reduce((a, l) => a + l.amount, 0);
+  // баланс у демо = рахунок демо-контрактів + демо-магазин + решта ігор
+  const balance = async (uid) => ["castro.contracts.demo.v3", "castro.shop.demo.v1", "castro.duel.demo.v1", "castro.blackjack.demo.v1", KEY].flatMap(read).filter((l) => l.userId === uid).reduce((a, l) => a + l.amount, 0);
   const handle = createRouletteApi({
     balance,
     async settle(x) {

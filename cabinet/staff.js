@@ -381,7 +381,7 @@ async function loadLogs(more) {
 }
 
 // ---------- Картка учасника ----------
-const KIND = { contract: "Контракт", invite: "Запрошення", manual: "Вручну", shop: "Магазин", gift: "Подарунок", roulette: "Рулетка", duel: "Дуель", cash: "Каса" };
+const KIND = { contract: "Контракт", invite: "Запрошення", manual: "Вручну", shop: "Магазин", gift: "Подарунок", roulette: "Рулетка", blackjack: "Блекджек", duel: "Дуель", cash: "Каса" };
 function drawer(m) {
   if (!m) return "";
   const lim = D.inactive_days || 7, s = statusOf(m, lim);

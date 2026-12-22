@@ -5,6 +5,7 @@ import { createContractsApi } from "../../../cabinet/contracts-core.js";
 import { shopApi } from "./shop.js";
 import { rouletteApi } from "./roulette.js";
 import { duelApi } from "./duel.js";
+import { blackjackApi } from "./blackjack.js";
 import { memberInfo } from "./live.js";
 import { handleCash, cashPending } from "./cash.js";
 
@@ -312,6 +313,11 @@ export async function handleContracts(request, env, url, h) {
   // дуелі «російська рулетка»: ставки між учасниками з того самого рахунку
   if (url.pathname.startsWith("/contracts/duel/")) {
     const { status, data } = await duelApi(env, h.callCabinet)(request.method, url.pathname, body, { id: userId, name: session.user.name || session.user.username || "Discord" });
+    return h.json(request, env, data, status);
+  }
+  // блекджек проти дилера: ставки з того самого рахунку
+  if (url.pathname.startsWith("/contracts/blackjack/")) {
+    const { status, data } = await blackjackApi(env)(request.method, url.pathname, body, { id: userId, name: session.user.name || session.user.username || "Discord" });
     return h.json(request, env, data, status);
   }
   // магазин: покупки за долари з рахунку, замовлення, каталог (керівництво)
