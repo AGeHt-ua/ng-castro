@@ -473,6 +473,36 @@ test("собі не схвалює ніхто, крім голови (OWNER_ID):
   assert.equal((await shop("deliver", { id: await buy(lead2) }, lead2)).status, 200);
 });
 
+test("журнал: казино окремо від решти рахунку, пошук за іменем і статиком, лише для керівництва", async () => {
+  const env = { GAME_DB: d1() };
+  let leadership = true;
+  const get = (path) => { const url = new URL("https://auth.test/contracts/manage/" + path); return handleContracts(new Request(url), env, url, {
+    getSession: async () => ({ user: leadership ? lead : member }), json: (_r, _e, data, status = 200) => ({ data, status }),
+    callCabinet: async () => ({ status: 200, data: { ok: true, access: true, leadership } }),
+  }); };
+  const refs = async (path) => (await get(path)).data.logs.map((l) => l.note);
+  assert.deepEqual(await refs("casino"), []);                                       // порожня база — без помилки
+  const row = (u, kind, note) => ({ userId: u.id, userName: u.name, amount: -5, kind, ref: note, note });
+  await d1ContractsStore(env.GAME_DB).credit([row(member, "roulette", "r"), row(member, "contract", "c"), row(lead2, "duel", "d"), row({ id: "300001", name: "Іван_" }, "blackjack", "b")]);
+  assert.deepEqual(await refs("casino"), ["b", "d", "r"]);
+  assert.deepEqual(await refs("casino?kind=duel"), ["d"]);
+  assert.deepEqual(await refs("casino?q=MEMB"), ["r"]);
+  assert.deepEqual(await refs("casino?q=_"), ["b"]);                                // «_» — звичайний символ
+  assert.deepEqual(await refs(`casino?q=777&ids=${lead2.id}`), ["d"]);              // статик → id учасника
+  assert.deepEqual(await refs("casino?q=777"), []);
+  const last = (await get("casino")).data.logs[0].id;
+  assert.deepEqual(await refs("casino?before=" + last), ["d", "r"]);
+  await mgLog(env.GAME_DB, lead, "rank", member, {}); await mgLog(env.GAME_DB, lead2, "rates", null, {});
+  const acts = async (path) => (await get(path)).data.logs.map((l) => l.action);
+  assert.deepEqual(await acts("log"), ["rates", "rank"]);
+  assert.deepEqual(await acts("log?q=member"), ["rank"]);
+  assert.deepEqual(await acts(`log?q=777&ids=${lead2.id}`), ["rates"]);
+  leadership = false;
+  const { memberInfo } = await import("../workers/auth/src/live.js");
+  await memberInfo(env, member.id, async () => ({ status: 200, data: { ok: true, access: true, leadership: false } }), true);
+  assert.equal((await get("casino")).status, 403);
+});
+
 test("запрошення: за одну людину платимо один раз, навіть якщо вдруге її запросив інший", async () => {
   const db = d1(), rates = { piar: { amount: 100, since: Date.UTC(2026, 0, 1) } };
   const inv = [{ id: "300001", name: "New", in_family: true, join_date: "05.05.2026" }];

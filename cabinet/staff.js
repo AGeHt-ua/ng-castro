@@ -1,6 +1,6 @@
 // Панель керівництва (кабінет → вкладка «Керівництво»): штатна структура, ранги, відділи, активність,
 // керування (звання, відділ, ставки відділів за запрошення) і журнал дій.
-// API auth.family-castro.com: GET /contracts/staff, GET /contracts/staff/member?id=, GET /contracts/manage/log, POST /contracts/manage.
+// API auth.family-castro.com: GET /contracts/staff, GET /contracts/staff/member?id=, GET /contracts/manage/log, GET /contracts/manage/casino, POST /contracts/manage.
 // У демо на localhost (?demo=1) — згенеровані учасники, рахунки й журнал у localStorage.
 
 const API = "https://auth.family-castro.com";
@@ -52,7 +52,7 @@ const lastSeen = (m) => m.idle_days == null ? "немає даних" : m.idle_d
 
 // ---------- стан ----------
 let D = null, tab = "overview", mode = "tree", q = "", fDept = "", fRank = "", fStatus = "", sort = ["rank", -1], loading = false, openId = null;
-let detail = null, busy = false, logs = null, logFilter = "", mq = "";
+let detail = null, busy = false, logs = null, logFilter = "", mq = "", logView = "log", lq = "", logReq = 0, logTimer = 0;
 
 async function load(quiet) {
   if (loading) return; loading = true;
@@ -62,6 +62,7 @@ async function load(quiet) {
   loading = false;
 }
 
+const matches = (m, s) => `${m.name} ${m.username} ${m.nickname || ""} ${m.static_id || ""}`.toLowerCase().includes(s);
 const deptOf = (k) => (k && D.departments[k]) || null;
 const deptLabel = (k) => { const d = deptOf(k); return d ? `${d.emoji} ${d.name}` : "Без відділу"; };
 const avatar = (m, size = "") => m.avatar
@@ -197,7 +198,7 @@ function filtered() {
     if (fDept && (fDept === "none" ? m.dept : m.dept !== fDept)) return false;
     if (fRank && String(m.rank.level) !== fRank) return false;
     if (fStatus && statusOf(m, lim).key !== fStatus) return false;
-    if (q && !`${m.name} ${m.username} ${m.nickname || ""} ${m.static_id || ""}`.toLowerCase().includes(q)) return false;
+    if (q && !matches(m, q)) return false;
     return true;
   });
 }
@@ -302,7 +303,7 @@ function activity() {
 // ---------- Керування ----------
 function manageTab() {
   const rates = D.rates || {};
-  const list = D.members.filter((m) => !mq || `${m.name} ${m.username} ${m.nickname || ""} ${m.static_id || ""}`.toLowerCase().includes(mq));
+  const list = D.members.filter((m) => !mq || matches(m, mq));
   const totalBal = D.members.reduce((a, m) => a + (m.money?.balance || 0), 0);
   return `
     <div class="sf-grid2 sf-grid2--manage">
@@ -363,21 +364,40 @@ const logItem = (l, withTarget = true) => `<li class="sf-log sf-log--${esc(l.act
   <span class="sf-log__b"><b>${esc((LOG[l.action] || [l.action])[1])}${withTarget && l.target?.name ? ` · <button class="sf-link2" data-sopen="${esc(l.target.id)}">${esc(l.target.name)}</button>` : ""}</b>
   <span>${esc(logText(l))}</span></span>
   <span class="sf-log__m">${esc(l.actor?.name || "")}<small>${esc(dtUA(l.ts))}</small></span></li>`;
+// Казино: кожна ставка, виграш і повернення — рядок рахунку учасника (рулетка, блекджек, дуель).
+const CASINO = { roulette: ["🎡", "Рулетка"], blackjack: ["🃏", "Блекджек"], duel: ["🔫", "Дуель"] };
+function casinoItem(l) {
+  const m = D.members.find((x) => x.id === l.user.id), name = m?.name || l.user.name || l.user.id;
+  return `<li class="sf-log"><span class="sf-log__i" aria-hidden="true">${CASINO[l.kind][0]}</span>
+  <span class="sf-log__b"><b>${m ? `<button class="sf-link2" data-sopen="${esc(m.id)}">${esc(name)}</button>` : esc(name)}${m?.static_id ? ` · ${esc(m.static_id)}` : ""}</b>
+  <span>${esc(l.note)}</span></span>
+  <span class="sf-log__m"><b class="${l.amount < 0 ? "is-neg" : "is-pos"}">${signed(l.amount)}</b><small>${esc(dtUA(l.ts))}</small></span></li>`;
+}
 function logTab() {
-  if (!logs) { loadLogs(); return `<div class="ct-empty">Завантаження журналу…</div>`; }
-  const list = logs.filter((l) => !logFilter || l.action === logFilter);
-  return `<div class="sf-bar"><div class="sf-seg">${[["", "Усі"], ...Object.entries(LOG).map(([k, [, n]]) => [k, n])].map(([k, n]) => `<button class="${logFilter === k ? "is-on" : ""}" data-slog="${k}">${esc(n)}</button>`).join("")}</div>
+  const casino = logView === "casino";
+  const head = `<div class="sf-bar"><div class="sf-seg">${[["log", "Дії керівництва"], ["casino", "🎰 Казино"]].map(([k, n]) => `<button class="${logView === k ? "is-on" : ""}" data-slogview="${k}">${n}</button>`).join("")}</div>
+    <input class="sf-in" type="search" placeholder="Знайти: імʼя або статик" aria-label="Пошук у журналі за іменем або статиком" value="${esc(lq)}" data-slq></div>`;
+  if (!logs) { loadLogs(); return `${head}<div class="ct-empty">Завантаження журналу…</div>`; }
+  const list = logs.filter((l) => casino || !logFilter || l.action === logFilter);
+  return `${head}<div class="sf-bar"><div class="sf-seg">${[["", "Усі"], ...Object.entries(casino ? CASINO : LOG).map(([k, [, n]]) => [k, n])].map(([k, n]) => `<button class="${logFilter === k ? "is-on" : ""}" data-slog="${k}">${esc(n)}</button>`).join("")}</div>
     <button class="sf-link" data-sact="logs" title="Оновити">↻</button></div>
-    ${list.length ? `<ul class="sf-logs">${list.map((l) => logItem(l)).join("")}</ul>` : `<p class="sf-empty">Записів ще немає.</p>`}
+    ${list.length ? `<ul class="sf-logs">${list.map((l) => casino ? casinoItem(l) : logItem(l)).join("")}</ul>` : `<p class="sf-empty">${lq.trim() ? "Нічого не знайдено." : "Записів ще немає."}</p>`}
     ${logs.length >= 100 && logs.length % 100 === 0 ? `<button class="ct-btn sf-more-btn" data-sact="logmore">Показати ще</button>` : ""}`;
 }
 async function loadLogs(more) {
+  const req = ++logReq, s = lq.trim(), p = new URLSearchParams();   // req: відповідь на застарілий запит не показуємо
+  if (more && logs?.length) p.set("before", logs[logs.length - 1].id);
+  if (s) { p.set("q", s); p.set("ids", D.members.filter((m) => matches(m, s.toLowerCase())).map((m) => m.id).join(",")); }
+  if (logView === "casino" && logFilter) p.set("kind", logFilter);
   try {
-    const before = more && logs?.length ? logs[logs.length - 1].id : "";
-    const r = await api("GET", "/contracts/manage/log" + (before ? `?before=${before}` : ""));
+    const r = await api("GET", `/contracts/manage/${logView}?${p}`);
+    if (req !== logReq) return;
     logs = more ? [...(logs || []), ...r.logs] : r.logs;
-  } catch (e) { logs = logs || []; toast(errText(e.message), false); }
-  if (tab === "log") draw();
+  } catch (e) { if (req !== logReq) return; logs = logs || []; toast(errText(e.message), false); }
+  if (tab !== "log") return;
+  const el = document.activeElement, pos = el?.matches("[data-slq]") ? el.selectionStart : null;
+  draw();
+  if (pos !== null) { const i = root.querySelector("[data-slq]"); i.focus(); i.setSelectionRange(pos, pos); }
 }
 
 // ---------- Картка учасника ----------
@@ -487,7 +507,7 @@ async function submitForm(form) {
 
 // ---------- події ----------
 root.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-stab],[data-smode],[data-ssort],[data-sopen],[data-sact],[data-sdept],[data-smetric],[data-slog]");
+  const t = e.target.closest("[data-stab],[data-smode],[data-ssort],[data-sopen],[data-sact],[data-sdept],[data-smetric],[data-slog],[data-slogview]");
   if (!t) return;
   if (t.dataset.stab) { tab = t.dataset.stab; draw(); }
   else if (t.dataset.smode) { mode = t.dataset.smode; draw(); }
@@ -495,7 +515,8 @@ root.addEventListener("click", (e) => {
   else if (t.dataset.ssort) { sort = sort[0] === t.dataset.ssort ? [sort[0], -sort[1]] : [t.dataset.ssort, t.dataset.ssort === "name" || t.dataset.ssort === "dept" ? 1 : -1]; draw(); }
   else if (t.dataset.sdept) { tab = "staff"; fDept = t.dataset.sdept; draw(); }
   else if (t.dataset.sopen) { openMember(t.dataset.sopen); }
-  else if (t.dataset.slog !== undefined) { logFilter = t.dataset.slog; draw(); }
+  else if (t.dataset.slog !== undefined) { logFilter = t.dataset.slog; if (logView === "casino") logs = null; draw(); }
+  else if (t.dataset.slogview) { logView = t.dataset.slogview; logFilter = ""; logs = null; draw(); }
   else if (t.dataset.sact === "reload") { load(true); }
   else if (t.dataset.sact === "logs") { logs = null; draw(); }
   else if (t.dataset.sact === "logmore") { loadLogs(true); }
@@ -510,6 +531,7 @@ root.addEventListener("change", (e) => {
   draw();
 });
 root.addEventListener("input", (e) => {
+  if (e.target.matches("[data-slq]")) { lq = e.target.value; clearTimeout(logTimer); logTimer = setTimeout(loadLogs, 300); return; }
   const sel = e.target.matches("[data-sq]") ? "[data-sq]" : e.target.matches("[data-smq]") ? "[data-smq]" : null;
   if (!sel) return;
   if (sel === "[data-sq]") q = e.target.value.trim().toLowerCase(); else mq = e.target.value.trim().toLowerCase();
@@ -633,7 +655,14 @@ function demoApi() {
       if (m?.money?.total) ledger.push({ amount: m.money.total, kind: "contract", note: "Природний антибіотик III · 35 %", ts: Date.now() - 6 * 864e5 });
       return { ok: true, ledger, logs: st.logs.filter((l) => l.target.id === id), reports: { accepted: (m?.reports30 || 0) + 3, pending: id === me.id ? 1 : 0, rejected: 0 } };
     }
-    if (method === "GET" && path.startsWith("/contracts/manage/log")) return { ok: true, logs: cl(st.logs.slice(0, 100)) };
+    if (method === "GET" && path.startsWith("/contracts/manage/")) {
+      const p = new URLSearchParams(path.split("?")[1]), s = (p.get("q") || "").toLowerCase(), ids = (p.get("ids") || "").split(",");
+      const hit = (u) => !s || ids.includes(u.id) || u.name.toLowerCase().includes(s);
+      if (path.startsWith("/contracts/manage/log")) return { ok: true, logs: cl(st.logs.filter((l) => hit(l.target) || hit(l.actor)).slice(0, 100)) };
+      const rows = Object.keys(CASINO).flatMap((k) => { try { return JSON.parse(localStorage.getItem(`castro.${k}.demo.v1`))?.ledger || []; } catch { return []; } });
+      return { ok: true, logs: rows.map((l, id) => ({ id, ts: l.ts, kind: l.kind, amount: l.amount, note: l.note || "", user: { id: l.userId, name: l.userName || "" } }))
+        .filter((l) => hit(l.user) && (!p.get("kind") || l.kind === p.get("kind"))).sort((a, b) => b.ts - a.ts).slice(0, 100) };
+    }
     if (method === "POST" && path === "/contracts/manage") {
       const t = { id: body.target_id, name: body.target_name };
       if (body.action === "rank") {

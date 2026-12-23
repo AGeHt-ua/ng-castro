@@ -214,6 +214,24 @@ async function staffMember(env, id) {
   return { ok: true, ledger, logs, reports: { accepted: by.accepted || 0, pending: by.pending || 0, rejected: by.rejected || 0 } };
 }
 
+// Журнали панелі з пошуком: q — частина імені, ids — учасники, яких клієнт знайшов за іменем чи статиком (статики знає лише бот).
+const CASINO = ["roulette", "blackjack", "duel"];
+async function journal(db, params, casino) {
+  await ensureMg(db);
+  const before = Number(params.get("before")) || Number.MAX_SAFE_INTEGER;
+  const q = String(params.get("q") || "").trim().slice(0, 60);
+  const ids = JSON.stringify(String(params.get("ids") || "").split(",").filter((x) => /^\d{5,25}$/.test(x)).slice(0, 500));
+  const who = (id, name) => `${id} IN (SELECT value FROM json_each(?3)) OR instr(lower(${name}), lower(?2)) > 0`;
+  if (!casino) {
+    return ((await db.prepare(`SELECT * FROM mg_log WHERE id < ?1 AND (?2 = '' OR ${who("target_id", "target_name")} OR ${who("actor_id", "actor_name")}) ORDER BY id DESC LIMIT 100`)
+      .bind(before, q, ids).all()).results || []).map(logRow);
+  }
+  await d1ContractsStore(db).wallet("-");                   // створює ct_ledger, якщо його ще немає
+  const kinds = JSON.stringify(CASINO.includes(params.get("kind")) ? [params.get("kind")] : CASINO);
+  return ((await db.prepare(`SELECT * FROM ct_ledger WHERE id < ?1 AND kind IN (SELECT value FROM json_each(?4)) AND (?2 = '' OR ${who("user_id", "user_name")}) ORDER BY id DESC LIMIT 100`)
+    .bind(before, q, ids, kinds).all()).results || []).map((r) => ({ id: r.id, ts: r.ts, kind: r.kind, amount: r.amount, note: r.note, user: { id: r.user_id, name: r.user_name } }));
+}
+
 const DEPTS = ["piar", "farm", "kapt"];
 async function manage(env, user, body, callCabinet) {
   const db = env.GAME_DB;
@@ -347,11 +365,8 @@ export async function handleContracts(request, env, url, h) {
       if (!/^\d{5,25}$/.test(id)) return h.json(request, env, { ok: false, error: "bad_user_id" }, 400);
       return h.json(request, env, await staffMember(env, id));
     }
-    if (request.method === "GET" && url.pathname === "/contracts/manage/log") {
-      await ensureMg(env.GAME_DB);
-      const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
-      const rows = (await env.GAME_DB.prepare("SELECT * FROM mg_log WHERE id < ? ORDER BY id DESC LIMIT 100").bind(before).all()).results || [];
-      return h.json(request, env, { ok: true, logs: rows.map(logRow) });
+    if (request.method === "GET" && (url.pathname === "/contracts/manage/log" || url.pathname === "/contracts/manage/casino")) {
+      return h.json(request, env, { ok: true, logs: await journal(env.GAME_DB, url.searchParams, url.pathname.endsWith("/casino")) });
     }
     if (request.method === "POST" && url.pathname === "/contracts/manage") {
       // тіло вже прочитане й розібране вище (body) — вдруге request.json() не прочитати
