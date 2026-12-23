@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 const CARD_W = 0.3, CARD_H = 0.42, CHIP_R = 0.075, CHIP_H = 0.02;
-const HAND_Z = { dealer: -0.45, player: 0.42 }, BET = [-0.13, 0.93], DOUBLE = [0.24, 0.93], TRAY = [0, -1.0], SHOE = new THREE.Vector3(1.35, 0.16, -0.72);
+const HAND_Z = { dealer: -0.45, player: 0.42, second: 0.42 }, BET = [-0.13, 0.93], DOUBLE = [0.24, 0.93], TRAY = [0, -1.0], SHOE = new THREE.Vector3(1.35, 0.16, -0.72);
 const TABLE = { x: 1.95, back: -1.12, front: 1.3 };                         // пряма сторона — дилера, дуга — гравця
 const DISPLAY = 'Anton, Impact, "Arial Narrow", sans-serif', GOLD = "#f2c14e";
 const SUIT = { S: "♠", H: "♥", D: "♦", C: "♣" };
@@ -170,9 +170,10 @@ export function createBlackjackScene(canvas) {
   };
   const slide = (o, x, y, z, ms, hop = 0) => { const from = o.position.clone(); return tween(ms, (k) => o.position.set(from.x + (x - from.x) * k, from.y + (y - from.y) * k + Math.sin(Math.PI * k) * hop, from.z + (z - from.z) * k)); };
 
-  let id = null, settled = false, hands = { player: [], dealer: [] }, piles = [], doubled = false;
+  let id = null, settled = false, hands = { player: [], second: [], dealer: [] }, piles = [], doubled = false, split = false;
+  const mark = add(new THREE.BoxGeometry(0.5, 0.006, 0.018), new THREE.MeshBasicMaterial({ color: 0xf2c14e }), 0, 0.006, 0.69); mark.visible = false;   // яка рука ходить після спліту
   // місце карти i з n: до чотирьох — поруч, далі — внапуск, щоб уміщались на телефоні
-  const slot = (who, i, n) => { const gap = Math.min(CARD_W + 0.03, 0.95 / Math.max(1, n - 1)); return [(i - (n - 1) / 2) * gap, 0.006 + i * 0.004, HAND_Z[who]]; };
+  const slot = (who, i, n) => { const two = split && who !== "dealer", gap = Math.min(CARD_W + 0.03, (two ? 0.46 : 0.95) / Math.max(1, n - 1)); return [(two ? (who === "second" ? 0.5 : -0.5) : 0) + (i - (n - 1) / 2) * gap, 0.006 + i * 0.004, HAND_Z[who]]; };
   const dealCard = async (who, card, ms) => {
     const list = hands[who], c = makeCard(card), n = list.push(c);
     list.slice(0, -1).forEach((o, i) => { slide(o, ...slot(who, i, n), ms * 0.6); });
@@ -185,8 +186,8 @@ export function createBlackjackScene(canvas) {
   };
   const putChips = (amount, [x, z], from, ms) => { const g = makeChips(amount); g.position.set(from[0], 0.01, from[1]); scene.add(g); piles.push(g); return slide(g, x, 0.004, z, ms, 0.12); };
   const clear = async (ms) => {
-    const cards = [...hands.dealer, ...hands.player], old = [...cards, ...piles];
-    hands = { player: [], dealer: [] }; piles = []; doubled = settled = false;
+    const cards = [...hands.dealer, ...hands.player, ...hands.second], old = [...cards, ...piles];
+    hands = { player: [], second: [], dealer: [] }; piles = []; doubled = settled = split = mark.visible = false;
     await Promise.all(cards.map((c, i) => slide(c, -1.45, 0.02 + i * 0.003, -0.75, ms, 0.08)));
     scene.remove(...old);
   };
@@ -195,23 +196,30 @@ export function createBlackjackScene(canvas) {
     const t = (ms) => (instant ? 0 : ms);
     if (!hand || hand.id !== id) { await clear(t(350)); id = hand?.id ?? null; }
     if (!hand) return render();
-    const { player, dealer } = hands, done = hand.status === "done";
+    const { player, second, dealer } = hands, done = hand.status === "done";
     if (!piles.length && !settled) await putChips(hand.bet, BET, [BET[0], 1.7], t(350));
-    if (!doubled && hand.stake > hand.bet) { doubled = true; await putChips(hand.stake - hand.bet, DOUBLE, [DOUBLE[0], 1.7], t(350)); }
     if (!player.length) {                                                   // перша роздача: гравець, дилер, гравець, закрита
       await dealCard("player", hand.player[0], t(420)); await dealCard("dealer", hand.dealer[0], t(420));
-      await dealCard("player", hand.player[1], t(420)); await dealCard("dealer", null, t(420));
+      await dealCard("player", hand.second?.[0] ?? hand.player[1], t(420)); await dealCard("dealer", null, t(420));
+    }
+    if (!doubled && hand.stake > hand.bet) { doubled = true; await putChips(hand.stake - hand.bet, DOUBLE, [DOUBLE[0], 1.7], t(350)); }
+    if (hand.second && !split) {                                            // спліт: друга карта пари відʼїжджає у власну руку
+      split = true; second.push(player.pop());
+      await Promise.all([slide(player[0], ...slot("player", 0, 1), t(450)), slide(second[0], ...slot("second", 0, 1), t(450), 0.08)]);
     }
     while (player.length < hand.player.length) await dealCard("player", hand.player[player.length], t(480));
+    while (hand.second && second.length < hand.second.length) await dealCard("second", hand.second[second.length], t(480));
+    mark.visible = !done && split; mark.position.x = hand.turn ? 0.5 : -0.5;
     if (done && !settled) {
       await tween(t(250), () => {});
       if (!dealer[1].userData.card) await reveal(dealer[1], hand.dealer[1], t(550));
       while (dealer.length < hand.dealer.length) { await tween(t(200), () => {}); await dealCard("dealer", hand.dealer[dealer.length], t(480)); }
       settled = true;
       await tween(t(350), () => {});
-      if (hand.payout > hand.stake) { await putChips(hand.payout - hand.stake, [-0.55, 0.93], TRAY, t(600)); await tween(t(350), () => {}); }
-      const mine = hand.payout > 0, gone = piles; piles = [];
-      await Promise.all(gone.map((g) => slide(g, mine ? g.position.x : 0, 0.02, mine ? 2.1 : TRAY[1], t(600), 0.06)));
+      const wins = [hand.result, hand.result2].filter((x) => x === "win").length, prize = split ? wins * hand.bet : hand.payout - hand.stake;
+      if (prize > 0) { await putChips(prize, [-0.55, 0.93], TRAY, t(600)); await tween(t(350), () => {}); }
+      const kept = (i) => !/lose|bust/.test(i === 1 && split ? hand.result2 : i < 2 ? hand.result : "win"), gone = piles; piles = [];
+      await Promise.all(gone.map((g, i) => slide(g, kept(i) ? g.position.x : 0, 0.02, kept(i) ? 2.1 : TRAY[1], t(600), 0.06)));
       scene.remove(...gone);
     }
     render();

@@ -656,3 +656,43 @@ test("блекджек: маршрут воркера — потрібен вх�
   session = null;
   assert.equal((await post({ id: bjId(3), amount: 10 })).status, 401);
 });
+
+test("блекджек: спліт — дві руки з окремими ставками, 21 після спліту платить 1:1", async () => {
+  const t = await bjTable(1000);
+  // 8+8 проти 6: перша рука 8+3, друга 8+K; перша бере 9 → 20, друга стоїть на 18; дилер 6+K+2 = 18
+  await t.deal(1, 100, "8S 6D 8D KD KH 3C 9H 2C");
+  let r = (await t.act(1, "split", 0)).data;
+  assert.deepEqual([r.hand.player, r.hand.second, r.hand.turn, r.hand.stake, r.hand.canDouble, r.hand.canSplit, r.balance], [cards("8S 3C"), cards("8D KH"), 0, 200, false, false, 800]);
+  assert.doesNotMatch(JSON.stringify(r), /"KD"|9H|2C|deck/);
+  assert.deepEqual((await t.state()).data.hand, r.hand);              // відновлення посеред спліту
+  assert.equal((await t.act(1, "double", 1)).data.error, "no_double");
+  assert.equal((await t.act(1, "split", 1)).data.error, "no_split");
+  assert.equal((await t.act(1, "split", 0)).data.balance, 800);        // повтор того самого запиту
+  await t.act(1, "hit", 1); r = (await t.act(1, "stand", 2)).data;
+  assert.equal(r.hand.turn, 1);
+  r = (await t.act(1, "stand", 3)).data;
+  assert.deepEqual([r.hand.result, r.hand.result2, r.hand.payout, r.balance], ["win", "push", 300, 1100]);
+  // тузи: по одній карті й одразу підсумок; туз із десяткою — не блекджек
+  await t.deal(2, 100, "AS 6D AD KD KH 5C 9H"); r = (await t.act(2, "split", 0)).data;
+  assert.deepEqual([r.hand.status, r.hand.result, r.hand.result2, r.hand.payout, r.balance], ["done", "win", "win", 400, 1300]);
+  // обидві руки перебрали — дилер не добирає
+  await t.deal(3, 100, "KS 6D QD KD 5H 6C TH JC"); await t.act(3, "split", 0);
+  await t.act(3, "hit", 1); r = (await t.act(3, "hit", 2)).data;
+  assert.deepEqual([r.hand.result, r.hand.result2, r.hand.dealer.length, r.balance], ["bust", "bust", 2, 1100]);
+});
+
+test("блекджек: спліт — лише пара, лише з грошима на другу ставку й лише один раз", async () => {
+  const t = await bjTable(150);
+  await t.deal(1, 50, "8S 6D 9D KD 2H"); assert.equal((await t.act(1, "split", 0)).data.error, "no_split"); await t.act(1, "stand", 0);
+  await t.db.prepare("UPDATE ct_ledger SET amount = 150 - (SELECT SUM(amount) FROM ct_ledger WHERE ref <> 'bj') WHERE ref = 'bj'").run();
+  await t.deal(2, 100, "8S 6D 8D KD 3H 4C");
+  assert.equal((await t.act(2, "split", 0)).data.error, "insufficient");
+  assert.deepEqual([(await t.state()).data.hand.second, await t.bal()], [undefined, 50]);
+  const rich = await bjTable(1000);
+  await rich.deal(1, 100, "8S 6D 8D KD 3H 4C");
+  const both = await Promise.all([rich.act(1, "split", 0), rich.act(1, "split", 0), rich.act(1, "double", 0)]);
+  assert.ok(both.every((r) => r.status === 200));
+  const h = both[0].data.hand;
+  assert.equal(await rich.bal(), 1000 - h.stake + (h.payout || 0));
+  assert.equal(h.stake, 200);
+});

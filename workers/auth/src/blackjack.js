@@ -1,5 +1,5 @@
 // Блекджек кабінету на D1: роздачі в bj_hands, гроші — рядки ct_ledger з kind 'blackjack'
-// (ставка: ref blackjack:<id>, подвоєння: ref blackjack-double:<id>, виплата чи повернення: ref blackjack-win:<id>). Таблиця створюється сама.
+// (ставка: ref blackjack:<id>, подвоєння: ref blackjack-double:<id>, спліт: ref blackjack-split:<id>, виплата чи повернення: ref blackjack-win:<id>). Таблиця створюється сама.
 // Правила й перевірки — у спільному ядрі cabinet/blackjack-core.js (той самий код, що й у демо кабінету).
 import { createBlackjackApi } from "../../../cabinet/blackjack-core.js";
 import { d1ContractsStore } from "./contracts.js";   // взаємний імпорт із contracts.js — безпечно: викликається лише під час запиту
@@ -13,7 +13,7 @@ const ready = new WeakSet();
 const NOTE = { blackjack: "блекджек 3:2", win: "виграш", push: "нічия, ставка повернулась" };
 const rowHand = (r) => r && ({ id: r.id, userId: r.user_id, userName: r.user_name, bet: Number(r.bet), stake: Number(r.stake), status: r.status, payout: Number(r.payout),
   ...JSON.parse(r.data), ts: Number(r.ts), resolvedAt: r.resolved_at, ver: Number(r.ver) });
-const dataOf = ({ player, dealer, deck, result }) => JSON.stringify({ player, dealer, deck, result });
+const dataOf = ({ player, second, turn, dealer, deck, result, result2 }) => JSON.stringify({ player, second, turn, dealer, deck, result, result2 });
 
 export function d1BlackjackStore(db) {
   const ledger = d1ContractsStore(db);
@@ -23,7 +23,7 @@ export function d1BlackjackStore(db) {
   const ENOUGH = "(SELECT COALESCE(SUM(amount), 0) FROM ct_ledger WHERE user_id = ?) >= ?";
   // Сума — з записаної роздачі, а не з запиту: хто програв перегони за хід, чужу виплату не підмінить.
   const pay = (h) => p(`${LEDGER} SELECT user_id, user_name, payout, 'blackjack', 'blackjack-win:' || id, ?, resolved_at FROM bj_hands WHERE id = ? AND status = 'done' AND payout > 0`,
-    `Блекджек: ${NOTE[h.result] || ""}`, h.id);
+    `Блекджек: ${h.second ? "виплата за дві руки" : NOTE[h.result] || ""}`, h.id);
 
   return {
     async balance(userId) { return (await ledger.wallet(userId)).balance; },
@@ -44,13 +44,13 @@ export function d1BlackjackStore(db) {
       return !!res[1]?.meta?.changes;
     },
 
-    // Одна транзакція: хід записується лише якщо ніхто не встиг раніше (та сама версія); подвоєння — лише якщо другу ставку списано.
+    // Одна транзакція: хід записується лише якщо ніхто не встиг раніше (та сама версія); подвоєння чи спліт — лише якщо другу ставку списано.
     async save(h, extra) {
       await ensure();
-      const ref = `blackjack-double:${h.id}`;
+      const ref = `blackjack-${h.second ? "split" : "double"}:${h.id}`;
       const res = await db.batch([
-        ...(extra ? [p(`${LEDGER} SELECT ?, ?, ?, 'blackjack', ?, 'Блекджек: подвоєння', ? WHERE ${ENOUGH} AND EXISTS (SELECT 1 FROM bj_hands WHERE id = ? AND status = 'live' AND ver = ?)`,
-          h.userId, h.userName, -extra, ref, h.resolvedAt, h.userId, extra, h.id, h.ver)] : []),
+        ...(extra ? [p(`${LEDGER} SELECT ?, ?, ?, 'blackjack', ?, ?, ? WHERE ${ENOUGH} AND EXISTS (SELECT 1 FROM bj_hands WHERE id = ? AND status = 'live' AND ver = ?)`,
+          h.userId, h.userName, -extra, ref, `Блекджек: ${h.second ? "спліт" : "подвоєння"}`, h.resolvedAt ?? Date.now(), h.userId, extra, h.id, h.ver)] : []),
         p(`UPDATE bj_hands SET stake = ?, status = ?, payout = ?, data = ?, resolved_at = ?, ver = ver + 1 WHERE id = ? AND status = 'live' AND ver = ?
            ${extra ? "AND EXISTS (SELECT 1 FROM ct_ledger WHERE ref = ? AND user_id = ?)" : ""}`,
           h.stake, h.status, h.payout, dataOf(h), h.resolvedAt, h.id, h.ver, ...(extra ? [ref, h.userId] : [])),

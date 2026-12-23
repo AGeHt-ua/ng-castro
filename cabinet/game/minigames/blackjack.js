@@ -3,16 +3,16 @@
 // Без 3D (не завантажилось або вимкнено анімації) карти малює сама сторінка.
 // У демо на localhost (?demo=1) — те саме ядро (blackjack-core.js) з localStorage.
 // playBlackjack() — відкрити вікно гри.
-import { createBlackjackApi, BLACKJACK_MAX_BET } from "/cabinet/blackjack-core.js?v=20261223b";
+import { createBlackjackApi, BLACKJACK_MAX_BET } from "/cabinet/blackjack-core.js?v=20261223c";
 
 const API = "https://auth.family-castro.com";
-const SCENE = "/cabinet/game/minigames/blackjack-scene.js?v=20261223b";
+const SCENE = "/cabinet/game/minigames/blackjack-scene.js?v=20261223c";
 const isDemo = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).get("demo");
 
 const money = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("uk-UA").replace(/,/g, " ");
 const ERR = {
   insufficient: "Не вистачає грошей на рахунку", bad_amount: `Ставка — ціле число від 1 до ${BLACKJACK_MAX_BET.toLocaleString("uk-UA")}`,
-  hand_live: "Спершу дограй попередню роздачу", no_double: "Подвоїти можна лише на перших двох картах", not_found: "Роздачу не знайдено",
+  hand_live: "Спершу дограй попередню роздачу", no_double: "Подвоїти можна лише на перших двох картах", no_split: "Розділити можна лише дві перші карти однакової вартості", not_found: "Роздачу не знайдено",
   no_access: "Доступ лише для членів сімʼї", unauthorized: "Сесія закінчилась — увійди знову", bot_unreachable: "Бот сімʼї не відповідає — спробуй ще раз",
   network: "Немає звʼязку з сервером. Натисни ще раз — двічі ставка не спишеться", server_error: "Сервер не відповів як слід. Натисни ще раз — двічі ставка не спишеться",
 };
@@ -38,7 +38,7 @@ if (isDemo) {
     async save(h, extra) {
       const cur = s.hands[h.id];
       if (cur?.status !== "live" || cur.ver !== h.ver || (extra && (await balance(h.userId)) < extra)) return false;
-      if (extra) row(h, -extra, "blackjack-double", "подвоєння");
+      if (extra) row(h, -extra, h.second ? "blackjack-split" : "blackjack-double", h.second ? "спліт" : "подвоєння");
       return put({ ...copy(h), ver: h.ver + 1 });
     },
   });
@@ -61,7 +61,12 @@ const cardHtml = (c) => (c
   ? `<li class="bj__card${"HD".includes(c[1]) ? " is-red" : ""}"><span class="sr-only">${RANK[c[0]] || c[0]} ${SUIT[c[1]][1]}</span><b aria-hidden="true">${c[0] === "T" ? "10" : c[0]}</b><i aria-hidden="true">${SUIT[c[1]][0]}\uFE0E</i></li>`
   : `<li class="bj__card is-back"><span class="sr-only">закрита карта</span></li>`);
 
+const HAND_END = { win: "виграш", push: "нічия", bust: "перебір", lose: "програш" };
 const outcome = (h) => {
+  if (h.second) {
+    const net = h.payout - h.stake;
+    return [`Рука 1: ${h.playerScore} — ${HAND_END[h.result]}. Рука 2: ${h.secondScore} — ${HAND_END[h.result2]}. У дилера ${h.dealerScore}. Разом: ${net > 0 ? "+" : net < 0 ? "−" : ""}${money(Math.abs(net))}.`, net > 0 ? "good" : net < 0 ? "bad" : ""];
+  }
   const p = h.playerScore, d = h.dealerScore, plus = money(h.payout - h.stake), dbj = h.dealer.length === 2 && d === 21;
   return {
     blackjack: [`Блекджек! Виплата 3 до 2: +${plus}.`, "good"],
@@ -84,13 +89,14 @@ function build() {
       <div class="bj__table" data-table>
         <canvas data-canvas aria-hidden="true"></canvas>
         <section class="bj__hand bj__hand--dealer" aria-label="Карти дилера"><p>Дилер <b data-score="dealer"></b></p><ul data-cards="dealer"></ul></section>
-        <section class="bj__hand bj__hand--player" aria-label="Твої карти"><p>Ти <b data-score="player"></b></p><ul data-cards="player"></ul></section>
+        <section class="bj__hand bj__hand--player" aria-label="Твої карти"><p>Ти <b data-score="player"></b></p><ul data-cards="player"></ul><ul data-cards="second" aria-label="Друга рука" hidden></ul></section>
       </div>
       <p class="rl__msg bj__msg" data-msg role="status" aria-live="polite">Обери ставку й роздавай.</p>
       <div class="bj__acts" data-acts hidden>
         <button type="button" class="ct-btn" data-act="hit">Ще</button>
         <button type="button" class="ct-btn" data-act="stand">Досить</button>
         <button type="button" class="ct-btn ct-btn--ghost" data-act="double">Подвоїти</button>
+        <button type="button" class="ct-btn ct-btn--ghost" data-act="split" hidden>Розділити</button>
       </div>
       <form class="rl__form" data-form novalidate>
         <div class="rl__row">
@@ -102,7 +108,7 @@ function build() {
         </div>
       </form>
       <div class="sh-wallet"><span>На рахунку</span><b data-bal>…</b><small>Гроші справжні — ті самі, що за звіти й у магазині.</small></div>
-      <p class="rl__rules">Набери більше очок, ніж дилер, але не більше 21. Картинки — по 10, туз — 11 або 1. Блекджек (туз і десятка з роздачі) платить 3 до 2, звичайний виграш — 1 до 1, нічия повертає ставку. Дилер добирає до 16 і зупиняється на 17. «Подвоїти» — ще одна така сама ставка й рівно одна карта, лише на перших двох картах. Колода — 52 карти, щоразу свіжа. Закриєш вікно посеред роздачі — вона дочекається тебе. Найбільша ставка — ${money(BLACKJACK_MAX_BET)}.</p>
+      <p class="rl__rules">Набери більше очок, ніж дилер, але не більше 21. Картинки — по 10, туз — 11 або 1. Блекджек (туз і десятка з роздачі) платить 3 до 2, звичайний виграш — 1 до 1, нічия повертає ставку. Дилер добирає до 16 і зупиняється на 17. «Подвоїти» — ще одна така сама ставка й рівно одна карта, лише на перших двох картах. Дві перші карти однакової вартості можна один раз розділити: друга така сама ставка, і граєш дві руки по черзі. Після розділення 21 платить 1 до 1, подвоїти вже не можна, а на тузи дають по одній карті. Колода — 52 карти, щоразу свіжа. Закриєш вікно посеред роздачі — вона дочекається тебе. Найбільша ставка — ${money(BLACKJACK_MAX_BET)}.</p>
     </div>`;
   document.body.appendChild(dlg);
 
@@ -118,8 +124,12 @@ function build() {
     for (const b of dlg.querySelectorAll("[data-act], [data-go]")) b.disabled = busy;
     $("[data-act=double]").disabled = busy || !hand?.canDouble || balance < hand.bet;
     $("[data-act=double]").textContent = live ? `Подвоїти (+${money(hand.bet)})` : "Подвоїти";
+    $("[data-act=double]").hidden = !!hand?.second;                             // після спліту подвоїти не можна
+    const sp = $("[data-act=split]"); sp.hidden = !hand?.canSplit; sp.disabled = busy || balance < hand?.bet; sp.textContent = live ? `Розділити (+${money(hand.bet)})` : "Розділити";
+    $("[data-cards=second]").hidden = !hand?.second; $("[data-cards=second]").innerHTML = (hand?.second || []).map(cardHtml).join("");
+    for (const [who, i] of [["player", 0], ["second", 1]]) $(`[data-cards=${who}]`).classList.toggle("is-turn", !!(live && hand.second && hand.turn === i));
     for (const who of ["dealer", "player"]) {
-      $(`[data-score=${who}]`).textContent = hand ? hand[who + "Score"] : "";
+      $(`[data-score=${who}]`).textContent = hand ? hand[who + "Score"] + (who === "player" && hand.second ? ` і ${hand.secondScore}` : "") : "";
       $(`[data-cards=${who}]`).innerHTML = hand ? (who === "dealer" && live ? [...hand.dealer, null] : hand[who]).map(cardHtml).join("") : "";
     }
   };
@@ -159,7 +169,7 @@ function build() {
       if (path === "deal") dealId = null;
       try { await scene?.show(r.hand); } catch (e) { console.warn("blackjack scene", e); drop(); }
       ({ hand, balance } = r);
-      if (hand.status === "done") say(...outcome(hand)); else say(`У тебе ${hand.playerScore}, у дилера ${hand.dealerScore} і закрита карта. Твій хід.`);
+      if (hand.status === "done") say(...outcome(hand)); else say(`${hand.second ? `Рука ${hand.turn + 1} з 2: у` : "У"} тебе ${hand.turn ? hand.secondScore : hand.playerScore}, у дилера ${hand.dealerScore} і закрита карта. Твій хід.`);
       window.dispatchEvent(new Event("castro:wallet"));                         // оновити рахунок у шапці кабінету й магазині
     } catch (e) { error = e.message; if (!UNSURE.includes(error)) dealId = null; }
     busy = false; table.classList.remove("is-moving"); draw(); adopt();
@@ -171,7 +181,7 @@ function build() {
     if (e.target === dlg || e.target.closest("[data-close]")) return dlg.close();
     const chip = e.target.closest("[data-amt]"), act = e.target.closest("[data-act]");
     if (chip) form.amount.value = chip.dataset.amt === "max" ? Math.max(1, Math.min(balance, maxBet)) : chip.dataset.amt;
-    if (act) play("act", { id: hand.id, ver: hand.ver, act: act.dataset.act }, { hit: "Беремо карту…", stand: "Ходить дилер…", double: "Подвоюємо: одна карта…" }[act.dataset.act]);
+    if (act) play("act", { id: hand.id, ver: hand.ver, act: act.dataset.act }, { hit: "Беремо карту…", stand: hand.second && !hand.turn ? "Тепер друга рука…" : "Ходить дилер…", double: "Подвоюємо: одна карта…", split: "Ділимо на дві руки…" }[act.dataset.act]);
   });
   form.addEventListener("submit", (e) => {
     e.preventDefault();

@@ -1,7 +1,8 @@
 // Блекджек кабінету проти дилера: ставки з рахунку учасника — того самого, що в рулетці, дуелях і магазині.
 // Колоду, роздачу, результат і виплату визначає лише сервер; закриту карту дилера й решту колоди клієнт не отримує до кінця роздачі.
 // Правила: щоразу свіжа колода на 52 карти; блекджек платить 3:2; дилер добирає до 16 і зупиняється на будь-яких 17; нічия повертає ставку;
-// подвоїти можна на перших двох картах. Якщо в дилера блекджек, роздача закінчується одразу.
+// подвоїти можна на перших двох картах; дві карти однакової вартості можна один раз розділити (спліт) на дві руки з окремими ставками:
+// після спліту 21 — звичайний виграш 1:1, подвоїти не можна, на розділені тузи — по одній карті. Якщо в дилера блекджек, роздача закінчується одразу.
 // Той самий код працює у Worker-і (D1) і в демо кабінету на localhost (localStorage).
 import { randomInt } from "./duel-core.js";
 
@@ -30,8 +31,8 @@ export const isBlackjack = (cards) => cards.length === 2 && score(cards) === 21;
 
 // Підсумок завершеної роздачі; stake — уся ставка (після подвоєння — подвійна), payout — скільки повертається разом зі ставкою.
 // Пів долара з виплати 3:2 — на користь казино, як у рулетці.
-export function settle(player, dealer, stake) {
-  const p = score(player), d = score(dealer), bj = isBlackjack(player), dbj = isBlackjack(dealer);
+export function settle(player, dealer, stake, split = false) {
+  const p = score(player), d = score(dealer), bj = !split && isBlackjack(player), dbj = isBlackjack(dealer);
   if (p > 21) return { result: "bust", payout: 0 };
   if (bj && !dbj) return { result: "blackjack", payout: stake + Math.floor((stake * 3) / 2) };
   if (dbj && !bj) return { result: "lose", payout: 0 };
@@ -39,27 +40,33 @@ export function settle(player, dealer, stake) {
   return p === d ? { result: "push", payout: stake } : { result: "lose", payout: 0 };
 }
 
+const canSplit = (h) => !h.second && h.player.length === 2 && score([h.player[0]]) === score([h.player[1]]);
+
 // Що бачить гравець: поки роздача триває, з карт дилера — лише відкрита.
 const pub = (h) => {
   const live = h.status === "live", dealer = live ? h.dealer.slice(0, 1) : h.dealer;
   return { id: h.id, ver: h.ver, status: h.status, bet: h.bet, stake: h.stake, player: h.player, dealer, playerScore: score(h.player), dealerScore: score(dealer),
-    canDouble: live && h.player.length === 2, ...(live ? {} : { result: h.result, payout: h.payout }) };
+    canDouble: live && !h.second && h.player.length === 2, canSplit: live && canSplit(h),
+    ...(h.second ? { second: h.second, secondScore: score(h.second), turn: h.turn } : {}), ...(live ? {} : { result: h.result, result2: h.result2, payout: h.payout }) };
 };
 
 /**
- * hand = { id, userId, userName, bet, stake, status: live|done, ver, player, dealer, deck, result, payout, ts, resolvedAt }
+ * hand = { id, userId, userName, bet, stake, status: live|done, ver, player, dealer, deck, result, payout, ts, resolvedAt,
+ *          second?, result2? — друга рука після спліту; turn? — яка рука ходить (0 | 1) }
  * store (async); зміни атомарні:
  *   balance(userId) → число; get(id) → hand | null; live(userId) → hand | null
  *   create(hand) → bool — списати ставку (якщо вистачає й незавершеної роздачі немає), записати роздачу; якщо вона вже done — одразу виплатити
- *   save(hand, extra) → bool — лише з live тієї самої версії: дописати ставку extra (якщо вистачає), записати крок; якщо done — виплатити один раз
+ *   save(hand, extra) → bool — лише з live тієї самої версії: дописати ставку extra (якщо вистачає; подвоєння або спліт), записати крок; якщо done — виплатити один раз
  * opts.deck() — готова колода (для тестів); opts.now()
  */
 export function createBlackjackApi(store, opts = {}) {
   const now = () => (opts.now ? opts.now() : Date.now());
   const answer = async (u, h) => ({ hand: h && pub(h), balance: await store.balance(u.id) });
   const finish = (h) => {
-    if (score(h.player) <= 21 && !isBlackjack(h.player)) while (score(h.dealer) < DEALER_STANDS) h.dealer.push(h.deck.shift());
-    Object.assign(h, settle(h.player, h.dealer, h.stake), { status: "done", resolvedAt: now(), deck: [] });
+    const split = !!h.second;
+    if (split ? [h.player, h.second].some((c) => score(c) <= 21) : score(h.player) <= 21 && !isBlackjack(h.player)) while (score(h.dealer) < DEALER_STANDS) h.dealer.push(h.deck.shift());
+    const first = settle(h.player, h.dealer, split ? h.bet : h.stake, split), other = split ? settle(h.second, h.dealer, h.bet, true) : null;
+    Object.assign(h, first, other && { result2: other.result, payout: first.payout + other.payout }, { status: "done", resolvedAt: now(), deck: [] });
   };
   const own = async (u, id) => {
     if (!idOk(id)) fail(400, "bad_request");
@@ -90,17 +97,27 @@ export function createBlackjackApi(store, opts = {}) {
 
     // ver — версія роздачі, яку бачить гравець: повторний або запізнілий хід нічого не робить, лише повертає поточний стан.
     "POST /contracts/blackjack/act": async (u, b) => {
-      if (!["hit", "stand", "double"].includes(b?.act)) fail(400, "bad_request");
+      if (!["hit", "stand", "double", "split"].includes(b?.act)) fail(400, "bad_request");
       const h = (await own(u, b?.id)) || fail(404, "not_found");
       if (h.status !== "live" || h.ver !== b.ver) return answer(u, h);
-      const double = b.act === "double";
-      if (double && h.player.length !== 2) fail(409, "no_double");
-      if (b.act !== "stand") h.player.push(h.deck.shift());
-      if (double) h.stake += h.bet;
-      if (b.act !== "hit" || score(h.player) >= 21) finish(h);
-      if (!(await store.save(h, double ? h.bet : 0))) {
+      const double = b.act === "double", split = b.act === "split", extra = double || split ? h.bet : 0;
+      if (double && (h.second || h.player.length !== 2)) fail(409, "no_double");
+      if (split && !canSplit(h)) fail(409, "no_split");
+      h.turn ??= 0; h.stake += extra;
+      if (split) {
+        const aces = h.player[0][0] === "A";
+        h.second = [h.player.pop(), h.deck.shift()]; h.player.push(h.deck.shift());
+        if (aces) h.turn = 2;
+      } else {
+        if (b.act !== "stand") (h.turn ? h.second : h.player).push(h.deck.shift());
+        if (b.act !== "hit") h.turn++;
+      }
+      const hands = h.second ? [h.player, h.second] : [h.player];
+      while (h.turn < hands.length && score(hands[h.turn]) >= 21) h.turn++;      // 21 або перебір — рука зіграна
+      if (h.turn >= hands.length) finish(h);
+      if (!(await store.save(h, extra))) {
         const cur = await store.get(h.id);
-        if (double && cur.status === "live" && cur.ver === b.ver) fail(409, "insufficient");
+        if (extra && cur.status === "live" && cur.ver === b.ver) fail(409, "insufficient");
         return answer(u, cur);
       }
       return answer(u, { ...h, ver: h.ver + 1 });
